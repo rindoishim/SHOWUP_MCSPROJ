@@ -54,6 +54,9 @@ body{background:var(--ground)}
 .sso button{min-height:48px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--paper);display:flex;align-items:center;justify-content:center;gap:10px;font-weight:500;cursor:pointer;transition:background-color .2s,transform .15s var(--ease)}
 .sso button:hover{background:var(--hover)}
 .sso button:active{transform:scale(.98)}
+.sso button.is-loading{position:relative;color:transparent;pointer-events:none}
+.sso button.is-loading svg{opacity:0}
+.sso button.is-loading::after{content:'';position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border:2.5px solid var(--ink);border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
 .bars{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:8px}
 .bars i{height:4px;border-radius:var(--r-pill);background:var(--hover-2);transition:background-color .25s}
 .pw-lbl{font-size:14px;color:var(--muted);margin-top:6px}
@@ -146,6 +149,7 @@ body{background:var(--ground)}
 </div>
 
 <script src="assets/js/store.js"></script>
+<script src="assets/js/auth-config.js"></script>
 <script src="assets/js/site.js"></script>
 <script>
 (function(){
@@ -166,7 +170,76 @@ body{background:var(--ground)}
   document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>tab(b.dataset.go));
   if(location.hash==='#register') tab('reg');
   document.querySelectorAll('[data-eye]').forEach(b=>b.onclick=()=>{ const i=$(b.dataset.eye); const s=i.type==='password'; i.type=s?'text':'password'; b.classList.toggle('shown',s); b.setAttribute('aria-label',s?'Hide password':'Show password'); });
-  document.querySelectorAll('[data-sso]').forEach(b=>b.onclick=()=>UI.toast(b.dataset.sso+' sign-in will work once the site is connected to Supabase Auth. Use email for now.','warn'));
+  /* ── Sign in with Google / Facebook ──────────────────────────────────────────
+     IDs live in assets/js/auth-config.js. Each provider's library is loaded only when its button is pressed. */
+  // the same two buttons on the Create account tab: a first social sign-in creates the account
+  (function(){
+    const or = document.createElement('div'); or.className = 'or'; or.textContent = 'or sign up with';
+    const sso = $('f-login').querySelector('.sso').cloneNode(true);
+    const note = document.createElement('p'); note.className = 'hint'; note.style.marginTop = '10px';
+    note.innerHTML = 'By continuing with Google or Facebook you agree to the <a href="about.html#terms" target="_blank">Terms &amp; Conditions</a> and <a href="about.html#policy" target="_blank">Return &amp; Replacement Policy</a>.';
+    $('r-btn').after(or, sso, note);
+  })();
+  const CFG = window.VH_AUTH || {};
+  const loaded = {};
+  function loadScript(src){
+    if(loaded[src]) return loaded[src];
+    return loaded[src] = new Promise((res, rej)=>{ const s=document.createElement('script'); s.src=src; s.async=true; s.onload=res; s.onerror=()=>{ delete loaded[src]; rej(new Error('load')); }; document.head.appendChild(s); });
+  }
+  function finish(profile, btn){
+    const r = Auth.socialLogin(profile, $('l-rem').checked);
+    btn.classList.remove('is-loading'); btn.removeAttribute('aria-busy');
+    if(!r.ok) return alertMsg(r.msg);
+    alertMsg((r.created ? 'Account created. Welcome to Vreymar, ' : 'Welcome back, ') + r.user.first + '!', 'success');
+    go(r.user);
+  }
+  function fail(btn, msg){ btn.classList.remove('is-loading'); btn.removeAttribute('aria-busy'); if(msg) alertMsg(msg); }
+
+  async function google(btn){
+    await loadScript('https://accounts.google.com/gsi/client');
+    const client = google_.client || (google_.client = window.google.accounts.oauth2.initTokenClient({
+      client_id: CFG.googleClientId,
+      scope: 'openid email profile',
+      callback: async resp => {
+        if(resp.error) return fail(google_.btn, 'Google sign-in was cancelled or blocked. Try again.');
+        try {
+          const p = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers:{ Authorization:'Bearer '+resp.access_token } }).then(r=>r.json());
+          if(p.email && p.email_verified === false) return fail(google_.btn, 'Verify your Google email address first, then try again.');
+          finish({ provider:'google', id:p.sub, email:p.email, first:p.given_name||p.name||'', last:p.family_name||'', picture:p.picture||'' }, google_.btn);
+        } catch(e){ fail(google_.btn, 'Could not read your Google profile. Check your connection and try again.'); }
+      },
+      error_callback: err => fail(google_.btn, err && err.type === 'popup_closed' ? 'Google sign-in was closed before it finished.' : 'Google sign-in could not open. Allow pop-ups for this site and try again.')
+    }));
+    google_.btn = btn;
+    client.requestAccessToken({ prompt:'select_account' });
+  }
+  const google_ = {};
+
+  async function facebook(btn){
+    await loadScript('https://connect.facebook.net/en_US/sdk.js');
+    if(!facebook.ready){ window.FB.init({ appId: CFG.facebookAppId, cookie:false, xfbml:false, version: CFG.facebookApiVersion || 'v21.0' }); facebook.ready = true; }
+    window.FB.login(resp=>{
+      if(!resp.authResponse) return fail(btn, 'Facebook sign-in was cancelled.');
+      window.FB.api('/me', { fields:'id,first_name,last_name,email,picture.width(160)' }, p=>{
+        if(!p || p.error) return fail(btn, 'Could not read your Facebook profile. Try again.');
+        finish({ provider:'facebook', id:p.id, email:p.email, first:p.first_name||'', last:p.last_name||'', picture:(p.picture&&p.picture.data&&p.picture.data.url)||'' }, btn);
+      });
+    }, { scope:'public_profile,email' });
+  }
+
+  document.querySelectorAll('[data-sso]').forEach(b=>b.onclick=async ()=>{
+    clear();
+    const name = b.dataset.sso, isG = name === 'Google';
+    const id = isG ? CFG.googleClientId : CFG.facebookAppId;
+    if(!id){ console.info('[Vreymar] Add your '+(isG?'Google Client ID':'Facebook App ID')+' in assets/js/auth-config.js to turn this on.'); return alertMsg(name+' sign-in isn\'t set up on this site yet. Use your email for now.', 'info'); }
+    if(location.protocol === 'file:') return alertMsg(name+' sign-in only works when the site is opened through a web address such as http://localhost:8080.', 'info');
+    // Facebook refuses sign-in on any http:// page, localhost included; Google allows http://localhost
+    if(!isG && location.protocol !== 'https:') return alertMsg('Facebook sign-in only works on a secure (https://) address. Open the online version of the site, or use Google or your email here.', 'info');
+    if(b.classList.contains('is-loading')) return;
+    b.classList.add('is-loading'); b.setAttribute('aria-busy','true');
+    try { isG ? await google(b) : await facebook(b); }
+    catch(e){ fail(b, 'Could not reach '+name+'. Check your internet connection and try again.'); }
+  });
 
   $('f-login').onsubmit = e=>{
     e.preventDefault(); clear();

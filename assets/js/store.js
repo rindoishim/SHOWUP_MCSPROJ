@@ -323,6 +323,34 @@
       if (remember) localStorage.setItem(K.session, u.id); else localStorage.removeItem(K.session);
       return { ok: true, user: u };
     },
+    /* Sign in with Google or Facebook. profile = { provider, id, email, first, last, picture }.
+       Finds the account already linked to that provider id, else the one with the same email,
+       else creates a customer account. Prototype only: in production Supabase Auth verifies the token. */
+    socialLogin(profile, remember) {
+      const users = Auth.users();
+      const email = String(profile.email || '').trim().toLowerCase();
+      const pname = { google: 'Google', facebook: 'Facebook' }[profile.provider] || profile.provider;
+      if (!email) return { ok: false, msg: `Your ${pname} account didn't share an email address. Sign up with your email instead.` };
+      let u = users.find(x => x.oauth && x.oauth[profile.provider] === profile.id) || users.find(x => x.email.toLowerCase() === email);
+      let created = false;
+      if (!u) {
+        let base = ((profile.first || '') + (profile.last || '')).replace(/[^a-z0-9]/gi, '').toLowerCase() || email.split('@')[0];
+        let username = base, i = 1;
+        while (users.some(x => x.username === username)) username = base + (i++);
+        // a long random password: the person signs in through the provider, not with this
+        const pw = Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(36)).join('');
+        u = { id: Math.max(0, ...users.map(x => x.id)) + 1, first: profile.first || email.split('@')[0], last: profile.last || '', email, username, password: pw,
+              contact: '', address: '', city: '', province: '', role: 'CUSTOMER', status: 'ACTIVE', createdAt: new Date().toISOString() };
+        users.push(u); created = true;
+      }
+      if (u.status !== 'ACTIVE') return { ok: false, msg: 'This account is deactivated. Please contact the store.' };
+      u.oauth = Object.assign({}, u.oauth, { [profile.provider]: profile.id });
+      if (profile.picture && !u.picture) u.picture = profile.picture;
+      Auth.saveUsers(users);
+      sessionStorage.setItem(K.session, u.id);
+      if (remember) localStorage.setItem(K.session, u.id); else localStorage.removeItem(K.session);
+      return { ok: true, user: u, created };
+    },
     logout() { sessionStorage.removeItem(K.session); localStorage.removeItem(K.session); },
     register(data) {
       const users = Auth.users();

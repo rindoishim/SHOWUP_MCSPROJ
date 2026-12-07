@@ -57,3 +57,23 @@ Photos are placeholders for now (the drawn artwork on each tile). To add one:
    `window.VH_PHOTOS = { 'EL-005': 'assets/img/products/el-005.jpg', 'cat-9': 'assets/img/products/hollow-block.jpg' };`
 
 The site blends photos with `mix-blend-mode: multiply`, so the white background takes on the tile colour.
+
+## Sign in with Google and Facebook
+The buttons on the login page work once you add two public IDs to `assets/js/auth-config.js`. Until then they say "isn't set up on this site yet". The site must be opened through `http://localhost:8080` (or your real domain), not by double-clicking the file.
+
+**Google Client ID**
+1. Go to https://console.cloud.google.com/ and create a project (for example "Vreymar Hardware").
+2. **APIs & Services → OAuth consent screen:** choose *External*, fill in the app name and your email, and add yourself under *Test users*.
+3. **APIs & Services → Credentials → Create credentials → OAuth client ID → Web application.**
+4. Under **Authorized JavaScript origins** add `http://localhost:8080`. Add your real domain later, when you deploy.
+5. Copy the **Client ID** (it ends in `.apps.googleusercontent.com`) into `googleClientId`.
+
+**Facebook App ID**
+1. Go to https://developers.facebook.com/ → **My Apps → Create App**, and pick the use case *Authenticate and request data from users with Facebook Login*.
+2. In **Facebook Login → Settings**, make sure *Login with the JavaScript SDK* is on and add `http://localhost:8080/` to the allowed domains. Facebook allows `localhost` while the app is in development mode.
+3. **App settings → Basic:** copy the **App ID** into `facebookAppId`. Set `facebookApiVersion` to the version your app dashboard shows.
+4. While the app is in development mode, only people you add under **App roles** can sign in. Switch it to *Live* when you deploy.
+
+Never put a Client **Secret** or App **Secret** in this file. Only the public IDs go here.
+
+How it works: a first sign-in with Google or Facebook creates a customer account from the name and email the provider shares. If an account with that email already exists, the provider is linked to it. This is prototype logic that runs in the browser. In the production system, use Supabase Auth's Google and Facebook providers, which verify the sign-in on the server.

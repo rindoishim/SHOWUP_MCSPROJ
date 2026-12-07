@@ -53,12 +53,27 @@
 .t-bar .t-minus.last:hover{background:var(--danger);color:#fff}
 .t-count{text-align:center;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
 /* the sale: a raised panel on the right */
-.cart{width:384px;margin:12px 12px 12px 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-xl);display:flex;flex-direction:column;flex-shrink:0;overflow:hidden}
+/* the sale panel scrolls as one piece on short screens; the pay button stays pinned to its bottom */
+.cart{width:384px;margin:12px 12px 12px 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-xl);display:flex;flex-direction:column;flex-shrink:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin}
+.cart-foot{position:sticky;bottom:0;z-index:2;padding:10px 16px 16px;background:var(--paper);border-top:1px solid var(--line);margin-top:auto}
 .cart-h{padding:16px 16px 12px 18px;display:flex;justify-content:space-between;align-items:center}
 .cart-h b{font-size:18px;font-weight:600;letter-spacing:-.025em;color:var(--ink)}
 .cust{padding:0 16px 10px}
 .cust .input{min-height:38px}
-.items{flex:1;overflow-y:auto;padding:0 16px;border-top:1px solid var(--line)}
+.items{flex:1 0 auto;min-height:136px;padding:0 16px;border-top:1px solid var(--line)}
+/* confirm sale */
+.cf-lines{max-height:220px;overflow-y:auto;margin:0 -4px 12px;padding:0 4px}
+.cf-line{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px;font-variant-numeric:tabular-nums}
+.cf-line small{display:block;color:var(--muted);font-size:12px}
+.cf-sum{display:grid;gap:4px;font-size:14px;font-variant-numeric:tabular-nums}
+.cf-sum div{display:flex;justify-content:space-between}
+.cf-sum span:first-child{color:var(--muted)}
+.cf-total{display:flex;justify-content:space-between;align-items:baseline;margin:10px 0;padding:12px 14px;border-radius:var(--r-md);background:var(--accent-grad);color:var(--on-accent)}
+.cf-total b{font-size:26px;font-weight:600;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.cf-pay{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cf-pay div{background:var(--sunken);border-radius:var(--r-md);padding:10px 12px;font-size:14px}
+.cf-pay small{display:block;color:var(--muted);font-size:12px}
+.cf-pay b{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
 .ci{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:11px 0;border-bottom:1px solid var(--line)}
 .ci-i{flex:1 1 100%;min-width:0}
 .ci-n{font-size:14px;font-weight:500;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -148,12 +163,12 @@
       <div class="pay">
         <div class="pay-g"><button class="pb on" data-p="cash">Cash</button><button class="pb" data-p="gcash">GCash</button><button class="pb" data-p="maya">Maya</button></div>
         <div id="cash-box">
-          <div class="cash"><div><label class="label">Cash tendered</label><input class="input" id="tendered" type="number" min="0" placeholder="0.00"/></div><div><label class="label">Change</label><input class="input" id="change" readonly style="background:var(--secondary);color:var(--success)" value="₱0.00"/></div></div>
+          <div class="cash"><div><label class="label" for="tendered">Cash tendered</label><input class="input" id="tendered" type="number" min="0" placeholder="0.00"/></div><div><label class="label" for="change">Change</label><input class="input" id="change" readonly style="background:var(--secondary);color:var(--success)" value="₱0.00"/></div></div>
           <div class="quick" id="quick"></div>
         </div>
-        <div id="ref-box" style="display:none;margin-bottom:8px"><label class="label">E-wallet reference no.</label><input class="input" id="payref" placeholder="13-digit reference number" inputmode="numeric"/></div>
-        <button class="process" id="process" disabled>Process payment</button>
+        <div id="ref-box" style="display:none;margin-bottom:8px"><label class="label" for="payref">E-wallet reference no.</label><input class="input" id="payref" placeholder="13-digit reference number" inputmode="numeric"/></div>
       </div>
+      <div class="cart-foot"><button class="process" id="process" disabled>Process payment</button></div>
     </aside>
   </section>
 
@@ -169,6 +184,17 @@
     </div>
   </section>
 </main>
+
+<div class="modal-overlay" id="cf-modal" role="dialog" aria-modal="true" aria-labelledby="cf-title"><div class="modal" style="width:440px">
+  <div class="modal-head"><div><span class="modal-title" id="cf-title">Confirm sale</span><div class="muted" style="font-size:13px;margin-top:2px" id="cf-sub"></div></div><button class="modal-x" data-close="cf-modal" aria-label="Close">✕</button></div>
+  <div class="modal-body">
+    <div class="cf-lines" id="cf-lines"></div>
+    <div class="cf-sum" id="cf-sum"></div>
+    <div class="cf-total"><span>Total to collect</span><b id="cf-total"></b></div>
+    <div class="cf-pay" id="cf-pay"></div>
+  </div>
+  <div class="modal-foot"><button class="btn btn-ghost" data-close="cf-modal">Back to sale</button><button class="btn btn-accent" id="sale-ok">Confirm and record sale</button></div>
+</div></div>
 
 <div class="modal-overlay" id="rc-modal"><div class="modal" style="width:380px">
   <div class="modal-head"><span class="modal-title">Receipt</span><button class="modal-x" data-close="rc-modal">✕</button></div>
@@ -264,6 +290,7 @@
     const units = t.lines.reduce((a,l)=>a+l.qty,0);
     $('cart-meta').textContent = t.lines.length+' line'+(t.lines.length!==1?'s':'')+' · '+units+' units';
     $('s-sub').textContent = peso(t.sub); $('s-disc').textContent = '-'+peso(t.disc); $('s-vat').textContent = peso(t.vat); $('s-total').textContent = peso(t.total);
+    $('process').textContent = t.lines.length ? 'Process payment · ' + peso(t.total) : 'Process payment';
     const q = [Math.ceil(t.total), ...[100,500,1000,5000].map(n=>Math.ceil(t.total/n)*n)].filter((v,i,a)=>v>0&&a.indexOf(v)===i).slice(0,4);
     $('quick').innerHTML = t.total ? q.map(v=>`<button data-cash="${v}">${v===Math.ceil(t.total)?'Exact':pesoShort(v)}</button>`).join('') : '';
     $('process').disabled = !t.lines.length;
@@ -311,7 +338,7 @@
 
   /* hold / recall */
   function heldCount(){ const n=Sales.held().length; $('held-n').textContent = n||''; }
-  $('hold').onclick = ()=>{ if(!cart.length) return Admin.toast('Nothing to hold.','warn'); const h=Sales.held(); h.push({at:new Date().toISOString(),customer:$('cust').value||'Walk-in',cart,disc:$('disc').value,by:cashier}); Sales.saveHeld(h); reset(); heldCount(); Admin.toast('Sale held. Recall it with .'); };
+  $('hold').onclick = ()=>{ if(!cart.length) return Admin.toast('Nothing to hold.','warn'); const h=Sales.held(); h.push({at:new Date().toISOString(),customer:$('cust').value||'Walk-in',cart,disc:$('disc').value,by:cashier}); Sales.saveHeld(h); reset(); heldCount(); Admin.toast('Sale held. Use Recall to bring it back.'); };
   $('recall').onclick = ()=>{
     const h = Sales.held();
     $('held-list').innerHTML = h.length ? h.map((x,i)=>`<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)"><div style="flex:1"><b>${esc(x.customer)}</b><div class="muted" style="font-size:12px">${x.cart.length} lines · held ${fmtDateTime(x.at)} by ${esc(x.by)}</div></div><button class="btn btn-primary btn-sm" data-recall="${i}">Recall</button><button class="icon-btn del" data-drop="${i}">Remove</button></div>`).join('') : '<div class="empty"><div class="ic"></div>No held sales.</div>';
@@ -332,10 +359,27 @@
     let tendered = t.total, ref = '';
     if(pay==='cash'){ tendered = +$('tendered').value||0; if(tendered < t.total-0.005) { $('tendered').focus(); return Admin.toast('Insufficient cash tendered.','danger'); } }
     else { ref = $('payref').value.trim(); if(!/^\d{6,20}$/.test(ref)){ $('payref').focus(); return Admin.toast('Enter the '+PAY_LABEL[pay]+' reference number.','danger'); } }
-    btn.classList.add('is-loading'); setTimeout(()=>{ btn.classList.remove('is-loading');
+    // everything checks out: show the summary, record only after the cashier confirms
+    pending = { t, tendered, ref };
+    const units = t.lines.reduce((a,l)=>a+l.qty,0);
+    $('cf-sub').textContent = `${$('cust').value.trim()||'Walk-in'} · ${t.lines.length} item${t.lines.length>1?'s':''}, ${units} unit${units>1?'s':''}`;
+    $('cf-lines').innerHTML = t.lines.map(l=>`<div class="cf-line"><div>${esc(l.name)}<small>${l.qty} × ${peso(l.price)}</small></div><b>${peso(l.line)}</b></div>`).join('');
+    $('cf-sum').innerHTML = `<div><span>Subtotal</span><span>${peso(t.sub)}</span></div>` +
+      (t.disc ? `<div><span>Discount (${t.pct}%)</span><span>-${peso(t.disc)}</span></div>` : '') +
+      `<div><span>VAT (12%)</span><span>${peso(t.vat)}</span></div>`;
+    $('cf-total').textContent = peso(t.total);
+    $('cf-pay').innerHTML = pay==='cash'
+      ? `<div><small>Cash received</small><b>${peso(tendered)}</b></div><div><small>Change to give</small><b>${peso(Math.max(0,tendered-t.total))}</b></div>`
+      : `<div><small>Paid with</small><b>${PAY_LABEL[pay]}</b></div><div><small>Reference no.</small><b>${esc(ref)}</b></div>`;
+    Admin.openModal('cf-modal'); setTimeout(()=>$('sale-ok').focus(), 60);
+  };
+  let pending = null;
+  $('sale-ok').onclick = e=>{ const btn = e.currentTarget; if(!pending || btn.classList.contains('is-loading')) return;
+    const { t, tendered, ref } = pending;
+    btn.classList.add('is-loading'); setTimeout(()=>{ btn.classList.remove('is-loading'); pending = null;
     const tx = Sales.record({ customer:$('cust').value.trim()||'Walk-in', items:t.lines.map(l=>({id:l.id,sku:l.sku,name:l.name,unit:l.unit,price:l.price,qty:l.qty,line:l.line})),
       subtotal:t.sub, discPct:t.pct, discount:t.disc, vat:t.vat, total:t.total, payMethod:pay, tendered, payRef:ref, cashier });
-    showReceipt(tx); reset(); todayChips(); Admin.toast('Payment recorded: '+tx.ref,'success'); }, 500);
+    Admin.closeModal('cf-modal'); showReceipt(tx); reset(); todayChips(); Admin.toast('Sale recorded: '+tx.ref,'success'); }, 450);
   };
 
   function receiptHtml(tx){

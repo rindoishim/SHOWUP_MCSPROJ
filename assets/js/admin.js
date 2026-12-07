@@ -53,7 +53,7 @@
           <div style="display:flex;gap:10px;justify-content:center"><button class="btn btn-ghost" id="cf-no">Cancel</button><button class="btn" id="cf-ok"></button></div></div></div>`;
         document.body.appendChild(m);
       }
-      m.querySelector('#cf-ic').textContent = danger ? '⚠️' : '❓';
+      m.querySelector('#cf-ic').style.display = 'none';
       m.querySelector('#cf-t').textContent = title; m.querySelector('#cf-m').textContent = msg;
       const ok = m.querySelector('#cf-ok'); ok.textContent = okLabel || 'Confirm'; ok.className = 'btn ' + (danger ? 'btn-danger' : 'btn-primary');
       const done = v => { m.classList.remove('open'); res(v); };

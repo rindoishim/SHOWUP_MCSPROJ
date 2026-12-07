@@ -1,0 +1,9 @@
+# Tool settings (Claude Code, Impeccable): not part of the website
+.claude/
+.impeccable/
+
+# Editor and system files
+.vscode/
+Thumbs.db
+desktop.ini
+*.tmp

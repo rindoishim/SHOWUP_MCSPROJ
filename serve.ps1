@@ -4,7 +4,12 @@ param([int]$Port = 8080)
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$Port/")
-$listener.Start()
+try { $listener.Start() } catch {
+  Write-Host "Port $Port is already in use, so the site could not start." -ForegroundColor Yellow
+  Write-Host "Either the site is already running (open http://localhost:$Port/), or close the other program using that port."
+  Write-Host "To use another port: powershell -ExecutionPolicy Bypass -File serve.ps1 -Port 8081  (Google sign-in only allows the origins you listed)"
+  exit 1
+}
 Write-Host "Vreymar Hardware running at http://localhost:$Port/  (Ctrl+C to stop)"
 $types = @{ '.html'='text/html; charset=utf-8'; '.css'='text/css; charset=utf-8'; '.js'='application/javascript; charset=utf-8';
   '.jpg'='image/jpeg'; '.jpeg'='image/jpeg'; '.png'='image/png'; '.svg'='image/svg+xml'; '.ico'='image/x-icon'; '.json'='application/json' }
