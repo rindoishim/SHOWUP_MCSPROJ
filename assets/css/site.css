@@ -298,7 +298,7 @@ html .p-img img,html .qv-img img,html .ci-img img,html .spec .tile img,html .sli
 /* ── STATUS: sentence case with a small round marker ── */
 .pill{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:500;white-space:nowrap;color:var(--ink)}
 .pill::before{content:'';width:8px;height:8px;border-radius:50%;background:currentColor;flex-shrink:0}
-.st-pending{color:var(--ink-2)}.st-confirmed{color:var(--info)}.st-preparing{color:var(--purple)}.st-out{color:var(--purple)}
+.st-unpaid{color:var(--warn)}.st-pending{color:var(--ink-2)}.st-confirmed{color:var(--info)}.st-preparing{color:var(--purple)}.st-out{color:var(--purple)}
 .st-delivered,.st-completed{color:var(--success)}.st-cancelled{color:var(--muted)}
 .st-waiting{color:var(--warn)}.st-processing,.st-refunding{color:var(--info)}.st-rejected{color:var(--danger)}
 

@@ -166,8 +166,8 @@ html .t-img img{mix-blend-mode:normal}
   <section class="view on" id="v-pos">
     <div class="prods">
       <div class="filters">
-        <div class="search"><span></span><input class="input" id="q" placeholder="Search name or scan/enter SKU, then press Enter…" autocomplete="off"/></div>
-        <select class="select auto" id="sort"><option value="name">Sort: Name</option><option value="price-asc">Price ↑ (low to high)</option><option value="price-desc">Price ↓ (high to low)</option><option value="stock">Stock ↑ (low to high)</option><option value="stock-desc">Stock ↓ (high to low)</option></select>
+        <div class="search"><span></span><input class="input" id="q" aria-label="Search or scan a product" placeholder="Search name or scan/enter SKU, then press Enter…" autocomplete="off"/></div>
+        <select class="select auto" id="sort" aria-label="Sort products"><option value="name">Sort: Name</option><option value="price-asc">Price ↑ (low to high)</option><option value="price-desc">Price ↓ (high to low)</option><option value="stock">Stock ↑ (low to high)</option><option value="stock-desc">Stock ↓ (high to low)</option></select>
       </div>
       <div class="pills" id="pills"></div>
       <div class="tiles-wrap"><div class="tiles" id="tiles"></div></div>
@@ -175,11 +175,11 @@ html .t-img img{mix-blend-mode:normal}
     <aside class="cart">
       <div class="cart-h"><div><b>Current sale</b><div class="muted" style="font-size:12px" id="cart-meta">0 items</div></div>
         <div style="display:flex;gap:6px"><button class="icon-btn" id="hold" title="Hold sale">Hold</button><button class="icon-btn" id="recall" title="Recall held sale">Recall <span id="held-n" style="font-size:10px;font-weight:600;margin-left:1px"></span></button><button class="icon-btn del" id="clear" title="Clear sale">Clear</button></div></div>
-      <div class="cust"><input class="input" id="cust" placeholder="Customer name (optional)"/></div>
+      <div class="cust"><input class="input" id="cust" placeholder="Customer name (optional)" aria-label="Customer name (optional)"/></div>
       <div class="items" id="items"></div>
       <div class="sum">
         <div class="sr"><span>Subtotal</span><b id="s-sub">₱0.00</b></div>
-        <div class="sr"><span>Discount</span><div class="disc"><select id="disc"><option value="0">None</option><option value="5">5%</option><option value="10">10%</option><option value="20">20% Senior/PWD</option></select><b id="s-disc" style="color:var(--danger)">-₱0.00</b></div></div>
+        <div class="sr"><span>Discount</span><div class="disc"><select id="disc" aria-label="Discount"><option value="0">None</option><option value="5">5%</option><option value="10">10%</option><option value="20">20% Senior/PWD</option></select><b id="s-disc" style="color:var(--danger)">-₱0.00</b></div></div>
         <div class="sr"><span>VAT (12%)</span><b id="s-vat">₱0.00</b></div>
         <div class="tot"><span>Total</span><b id="s-total">₱0.00</b></div>
       </div>
@@ -200,8 +200,8 @@ html .t-img img{mix-blend-mode:normal}
     <div class="card">
       <div class="card-head"><span class="card-title">In-store transactions</span>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="input" id="tx-q" placeholder="Search ref # or customer…" style="width:220px"/>
-        <select class="select auto" id="tx-pay"><option value="">All methods</option><option value="cash">Cash</option><option value="gcash">GCash</option><option value="maya">Maya</option></select>
-        <select class="select auto" id="tx-range"><option value="1">Today</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="0">All time</option></select>
+        <select class="select auto" id="tx-pay" aria-label="Payment method"><option value="">All methods</option><option value="cash">Cash</option><option value="gcash">GCash</option><option value="maya">Maya</option></select>
+        <select class="select auto" id="tx-range" aria-label="Date range"><option value="1">Today</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="0">All time</option></select>
         <button class="btn btn-ghost btn-sm" id="tx-csv">Export CSV</button></div></div>
       <div class="tbl-wrap"><table><thead><tr><th>Ref #</th><th>Date & time</th><th>Customer</th><th>Items</th><th class="r">Discount</th><th class="r">Total</th><th>Method</th><th>Cashier</th><th></th></tr></thead><tbody id="tx-body"></tbody></table></div>
     </div>

@@ -77,3 +77,33 @@ The buttons on the login page work once you add two public IDs to `assets/js/aut
 Never put a Client **Secret** or App **Secret** in this file. Only the public IDs go here.
 
 How it works: a first sign-in with Google or Facebook creates a customer account from the name and email the provider shares. If an account with that email already exists, the provider is linked to it. This is prototype logic that runs in the browser. In the production system, use Supabase Auth's Google and Facebook providers, which verify the sign-in on the server.
+
+## GCash and Maya payments (PayMongo)
+Without setup, GCash and Maya use the demo flow: the customer scans a sample QR and uploads a payment screenshot for the admin to check. With PayMongo set up, the customer pays on PayMongo's own GCash or Maya page instead, and the order goes through automatically once PayMongo confirms the payment.
+
+**How it works**
+1. The customer chooses GCash or Maya and clicks **Place order**. The order is saved as **Awaiting Payment**, and its items are reserved.
+2. The site sends the customer to PayMongo's checkout page to pay.
+3. When the customer comes back, the site asks PayMongo whether the order was paid. If it was, the order moves to **Pending Confirmation**, marked *paid via PayMongo*, with no screenshot needed.
+4. If the order isn't paid within 15 minutes (`payMinutes`), it is cancelled automatically, the items go back in stock, and the PayMongo checkout is expired so it can't be paid late. Until then, the customer can pay or cancel from **My orders**.
+
+The PayMongo **secret** key must never be in the website code. It is kept in a small server function, `supabase/functions/paymongo/index.ts`, that runs on Supabase. The website only knows that function's address.
+
+**Setup (test mode, no real money)**
+1. **PayMongo:** sign up at https://dashboard.paymongo.com/. In **Developers → API Keys**, copy the **test secret key** (`sk_test_...`). Test mode needs no business documents.
+2. **Supabase:** create a free project at https://supabase.com/.
+3. **Secrets:** in the Supabase dashboard, go to **Edge Functions → Secrets** and add:
+   - `PAYMONGO_SECRET_KEY` = your `sk_test_...` key
+   - `SITE_URLS` = `http://localhost:8080,https://rindoishim.github.io` (the sites customers come back to after paying)
+4. **Function:** go to **Edge Functions → Deploy a new function → Via editor**, name it `paymongo`, paste the contents of `supabase/functions/paymongo/index.ts`, and deploy. With the Supabase CLI instead, run `supabase functions deploy paymongo`.
+5. **Website:** in `assets/js/payment-config.js`, set:
+   - `paymongoFunctionUrl` to the function's URL (`https://YOUR-PROJECT.supabase.co/functions/v1/paymongo`)
+   - `supabaseAnonKey` to the project's **anon / publishable** key (**Project Settings → API Keys**). This key is public.
+6. Check out with GCash or Maya. On PayMongo's test page, choose **Authorize** to simulate a successful payment, or **Fail** to simulate a failed one.
+
+**Going live:** complete PayMongo's business verification (DTI or SEC and BIR documents), then replace `PAYMONGO_SECRET_KEY` with the live key (`sk_live_...`). PayMongo charges a fee on every successful payment; see https://paymongo.com/pricing.
+
+**Prototype limits.** Orders still live in the browser, so:
+- The amount sent to PayMongo comes from the browser. Once orders are stored in Supabase, the function should read the order total from the database instead of trusting the browser.
+- An unpaid order is cancelled the next time someone opens the cart, My orders, or the admin Orders page after its deadline, not at the exact second it expires. In the production system, a scheduled database job does this.
+- If a payment arrives after the order was cancelled, the order is marked **refund due**, and the admin refunds it from the PayMongo dashboard.

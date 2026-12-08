@@ -528,12 +528,14 @@
 
   /* ---------- online orders & deliveries ---------- */
   const ORDER_FLOW = ['pending', 'confirmed', 'preparing', 'out', 'delivered'];
-  const ORDER_LABEL = { pending: 'Pending Confirmation', confirmed: 'Confirmed', preparing: 'Preparing Items', out: 'Out for Delivery', delivered: 'Delivered', cancelled: 'Cancelled' };
+  const ORDER_LABEL = { unpaid: 'Awaiting Payment', pending: 'Pending Confirmation', confirmed: 'Confirmed', preparing: 'Preparing Items', out: 'Out for Delivery', delivered: 'Delivered', cancelled: 'Cancelled' };
   const PAY_LABEL = { cod: 'Cash on Delivery', gcash: 'GCash', maya: 'Maya', cash: 'Cash', cop: 'Pay at Pickup' };
   const PICKUP_LABEL = { out: 'Ready for Pickup', delivered: 'Picked Up' };
   /* Status label that respects the order's method (delivery vs store pickup) */
   const statusLabel = (o, s) => { s = s || o.status; return (o && o.method === 'pickup' && PICKUP_LABEL[s]) || ORDER_LABEL[s]; };
-  const TIME_SLOTS = ['8:00 – 10:00 AM', '10:00 – 12:00 PM', '12:00 – 2:00 PM', '2:00 – 4:00 PM', '4:00 – 6:00 PM'];
+  /* Delivery runs 8 AM to 4 PM only; store pickup can also use the last window before closing (6 PM) */
+  const TIME_SLOTS = ['8:00 – 10:00 AM', '10:00 – 12:00 PM', '12:00 – 2:00 PM', '2:00 – 4:00 PM'];
+  const PICKUP_SLOTS = [...TIME_SLOTS, '4:00 – 6:00 PM'];
   const MAX_PER_SLOT = 2;
 
   const Orders = {
@@ -574,6 +576,11 @@
         subtotal: t.subtotal, promo: t.promo ? data.promoCode : null, discount: t.discount, fee: t.fee, vat: t.vat, total: t.total,
         pay: data.pay, proof: data.proof || null, schedule: data.schedule, status: 'pending', history: [{ status: 'pending', at: now }]
       };
+      /* Paid online through PayMongo: the order waits for payment (stock stays reserved) until the deadline */
+      if (data.awaitPayMinutes) {
+        order.status = 'unpaid'; order.history = [{ status: 'unpaid', at: now }];
+        order.payment = { provider: 'paymongo', deadline: new Date(Date.now() + data.awaitPayMinutes * 60000).toISOString(), sessionId: null, url: null, paid: false };
+      }
       const all = Orders.all(); all.unshift(order);
       if (!Orders.save(all)) { // proof image too large for storage, keep the filename only
         order.proof = order.proof ? { name: order.proof.name, data: null } : null;
@@ -588,9 +595,29 @@
       if (o.status === status) return o;
       if (status === 'cancelled' && o.status !== 'delivered') {
         o.items.forEach(i => Catalog.adjustStock(i.id, i.qty, 'Cancelled order ' + o.ref, by));
+        if (o.payment && o.payment.paid) o.payment.refundDue = true; // paid online: the store owes a refund
       }
       o.status = status; o.history.push({ status, at: new Date().toISOString(), by: by || '' });
       Orders.save(all); return o;
+    },
+    /* PayMongo: remember the checkout session so the customer can come back to it */
+    attachPayment(ref, session) {
+      const all = Orders.all(); const o = all.find(x => x.ref === ref); if (!o || !o.payment) return null;
+      o.payment.sessionId = session.id; o.payment.url = session.url; Orders.save(all); return o;
+    },
+    /* PayMongo confirmed the payment: the order joins the normal flow as Pending Confirmation */
+    markPaid(ref, info) {
+      const all = Orders.all(); const o = all.find(x => x.ref === ref); if (!o || !o.payment || o.payment.paid) return o || null;
+      const now = new Date().toISOString();
+      o.payment = { ...o.payment, ...info, paid: true, paidAt: now };
+      if (o.status === 'unpaid') { o.status = 'pending'; o.history.push({ status: 'pending', at: now, by: 'Paid via PayMongo' }); }
+      else if (o.status === 'cancelled') o.payment.refundDue = true; // paid after it was cancelled: the store must refund it
+      Orders.save(all); return o;
+    },
+    /* Time to pay ran out, or the customer gave up: cancel and release the reserved stock */
+    cancelUnpaid(ref, why) {
+      const o = Orders.get(ref); if (!o || o.status !== 'unpaid') return o || null;
+      return Orders.setStatus(ref, 'cancelled', why || 'Payment not completed');
     },
     nextStatus(s) { const i = ORDER_FLOW.indexOf(s); return i >= 0 && i < ORDER_FLOW.length - 1 ? ORDER_FLOW[i + 1] : null; }
   };
@@ -683,7 +710,7 @@
     /* Unified sale records: POS transactions + non-cancelled online orders */
     sales() {
       const pos = Sales.all().map(t => ({ ref: t.ref, at: t.at, channel: 'In-store', customer: t.customer, items: t.items, subtotal: t.subtotal - (t.discount || 0), total: t.total, pay: t.payMethod }));
-      const online = Orders.all().filter(o => o.status !== 'cancelled').map(o => ({ ref: o.ref, at: o.placedAt, channel: 'Online', customer: o.customer, items: o.items, subtotal: o.subtotal - (o.discount || 0), total: o.total, pay: o.pay, status: o.status }));
+      const online = Orders.all().filter(o => o.status !== 'cancelled' && o.status !== 'unpaid').map(o => ({ ref: o.ref, at: o.placedAt, channel: 'Online', customer: o.customer, items: o.items, subtotal: o.subtotal - (o.discount || 0), total: o.total, pay: o.pay, status: o.status }));
       return pos.concat(online).sort((a, b) => new Date(b.at) - new Date(a.at));
     }
   };
@@ -699,7 +726,7 @@
   seed(false);
 
   global.VH = {
-    K, RULES, PROMOS, ROLES, ACCESS, CAT_COLORS, ORDER_FLOW, ORDER_LABEL, PAY_LABEL, TIME_SLOTS, statusLabel,
+    K, RULES, PROMOS, ROLES, ACCESS, CAT_COLORS, ORDER_FLOW, ORDER_LABEL, PAY_LABEL, TIME_SLOTS, PICKUP_SLOTS, statusLabel,
     read, write, seed, peso, pesoShort, esc, fmtDate, fmtDateTime, fmtLongDate, daysAgo, downloadCSV,
     Catalog, Auth, Cart, Orders, Sales, Replacements, Reports
   };

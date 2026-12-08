@@ -123,7 +123,11 @@
 .side-item{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;padding:6px;border-radius:var(--r-md);text-decoration:none;color:var(--ink);transition:background-color .15s}
 .side-item:hover{background:var(--sunken)}
 .side-item .t{width:56px;height:56px;border-radius:var(--r-sm);background:var(--tile);display:flex;align-items:center;justify-content:center}
+.side-item .t{position:relative;overflow:hidden;isolation:isolate}
 .side-item .t .art{width:40px;height:40px}
+.side-item .t img{position:absolute;inset:4px;width:calc(100% - 8px);height:calc(100% - 8px);object-fit:contain}
+.side-item .t:has(img){background:#fff;box-shadow:inset 0 0 0 1px var(--line)}
+.side-item .t:has(img) .art{display:none}
 .side-item b{font-size:14px;font-weight:500;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .side-item span{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
 .also{margin-top:16px;padding-bottom:120px}
@@ -317,7 +321,7 @@
   const truck = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6h11v10H2zM13 10h4l4 3v3h-8"/><circle cx="6" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg>';
   const cal = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
   $('delivery').innerHTML = `<div class="ic-line">${truck}<div><b>${peso(RULES.DELIVERY_FEE)}</b> within Caloocan and nearby<small>Free on orders of ${peso(RULES.FREE_DELIVERY_MIN)} and up (or with code FREESHIP)</small></div></div>` +
-    (e1 ? `<div class="ic-line">${cal}<div>Get it as early as <b>${e1.date.toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' })}</b>, ${esc(e1.slot)}<small>Pick your date and two-hour window at checkout. Deliveries run Monday to Saturday.</small></div></div>` : '');
+    (e1 ? `<div class="ic-line">${cal}<div>Get it as early as <b>${e1.date.toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' })}</b>, ${esc(e1.slot)}<small>Pick your date and two-hour window at checkout. Deliveries run Monday to Saturday, 8:00 AM to 4:00 PM.</small></div></div>` : '');
   $('pickup').innerHTML = `<div class="ic-line"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l2-5h14l2 5M3 9h18v11H3zM9 20v-6h6v6"/></svg><div><b>Free</b> at the store<small>${esc(RULES.STORE.address)} · ${esc(RULES.STORE.hours)}</small></div></div>`;
 
   /* quantity, with the stock limit and a live subtotal */
@@ -375,7 +379,7 @@
   /* more from the same aisle */
   const sameAisle = all.filter(x => x.catId === p.catId && x.id !== p.id && x.stock > 0).sort((a, b) => (soldOf[b.id] || 0) - (soldOf[a.id] || 0)).slice(0, 5);
   $('aisle-t').textContent = 'More from ' + cat.name;
-  $('aisle-list').innerHTML = sameAisle.length ? sameAisle.map(x => `<a class="side-item" href="product.html?id=${x.id}"><span class="t" data-tile="${tile}">${Art.cat(x.catId)}</span><b>${esc(x.name)}</b><span>${peso(x.price)}</span></a>`).join('') : '<p class="hint">No other items in this aisle right now.</p>';
+  $('aisle-list').innerHTML = sameAisle.length ? sameAisle.map(x => { const ph = UI.photoOf(x); return `<a class="side-item" href="product.html?id=${x.id}"><span class="t" data-tile="${UI.tileOf(x.homeCatId || x.catId)}">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy" onerror="this.remove()"/>` : ''}${Art.cat(x.homeCatId || x.catId)}</span><b>${esc(x.name)}</b><span>${peso(x.price)}</span></a>`; }).join('') : '<p class="hint">No other items in this aisle right now.</p>';
 
   /* customers also bought: items that appeared in the same sales as this one */
   const together = {};

@@ -23,6 +23,9 @@
 .ig{background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:6px;overflow:hidden}
 .ig-art{position:relative;aspect-ratio:4/3;border-radius:var(--r-md);overflow:hidden;background:var(--tile);display:flex;align-items:center;justify-content:center}
 .ig-art .art{width:55%}
+.ig-art img{position:absolute;inset:6%;width:88%;height:88%;object-fit:contain}
+.ig-art:has(img){background:#fff;box-shadow:inset 0 0 0 1px var(--line)}
+.ig-art:has(img) .art{display:none}
 .ig-art .badge{position:absolute;top:8px;left:8px}
 .ig-b{padding:10px 8px 6px}
 .ig-b>b{display:block;font-size:15px;line-height:1.25;margin-top:2px}
@@ -47,9 +50,9 @@
 
   <section class="pane on" id="p-products">
     <div class="toolbar">
-      <div class="search"><span></span><input class="input" id="q" placeholder="Search name, SKU, brand…"/></div>
-      <select class="select auto" id="f-cat"></select>
-      <select class="select auto" id="f-stock"><option value="">All stock</option><option value="in">In stock</option><option value="low">Low stock</option><option value="out">Out of stock</option></select>
+      <div class="search"><span></span><input class="input" id="q" placeholder="Search name, SKU, brand…" aria-label="Search products"/></div>
+      <select class="select auto" id="f-cat" aria-label="Filter by category"></select>
+      <select class="select auto" id="f-stock" aria-label="Filter by stock level"><option value="">All stock</option><option value="in">In stock</option><option value="low">Low stock</option><option value="out">Out of stock</option></select>
       <select class="select auto" id="f-view" aria-label="View"><option value="table">Table view</option><option value="grid">Grid view</option></select>
       <button class="btn btn-ghost" id="csv">Export CSV</button>
       <button class="btn btn-primary" id="add">Add product</button>
@@ -129,11 +132,14 @@
 
 <script src="../assets/js/store.js"></script>
 <script src="../assets/js/art.js"></script>
+<script src="../assets/js/photos.js"></script>
 <script src="../assets/js/admin.js"></script>
 <script>
 (function(){
   const user = Admin.init('inventory','Inventory Management'); if(!user) return;
   const {Catalog, Auth, CAT_COLORS, peso, pesoShort, esc, fmtDateTime, downloadCSV} = VH;
+  /* product photo from the catalog or assets/js/photos.js; relative paths there are from the site root */
+  const photoOf = p => { let v = p.img || (window.VH_PHOTOS && VH_PHOTOS[p.sku]) || ''; if (Array.isArray(v)) v = v[0] || ''; return v && !/^(https?:|data:|\/)/.test(v) ? '../' + v : v; };
   const $ = id => document.getElementById(id);
   const me = Auth.fullName(user);
   const BADGE = {yellow:'b-yellow',blue:'b-blue',green:'b-green',red:'b-red',purple:'b-purple',gray:'b-gray'};
@@ -189,7 +195,7 @@
     const grid = $('f-view').value==='grid';
     $('inv-table').style.display = grid?'none':''; $('inv-grid').style.display = grid?'grid':'none';
     if(grid) $('inv-grid').innerHTML = l.length ? l.map(p=>{ const st=Catalog.stockStatus(p);
-      return `<div class="ig"><div class="ig-art" data-tile="${Admin.tileOf(p.catId)}">${Art.cat(p.catId)}${st.key!=='in'?`<span class="badge ${st.key==='out'?'b-red':'b-yellow'}">${st.label}</span>`:''}</div>
+      return `<div class="ig"><div class="ig-art" data-tile="${Admin.tileOf(p.homeCatId||p.catId)}">${(ph=>ph?`<img src="${esc(ph)}" alt="" loading="lazy" onerror="this.remove()"/>`:'')(photoOf(p))}${Art.cat(p.homeCatId||p.catId)}${st.key!=='in'?`<span class="badge ${st.key==='out'?'b-red':'b-yellow'}">${st.label}</span>`:''}</div>
         <div class="ig-b"><div class="muted" style="font-size:13px">${esc(Catalog.category(p.catId).name)} · ${esc(p.sku)}</div><b>${esc(p.name)}</b>
         <div class="ig-row"><span style="font-family:var(--font-head);font-size:24px;font-weight:600">${peso(p.price)}</span><span><b>${p.stock}</b> ${esc(p.unit)}</span></div>
         <div style="display:flex;gap:4px;margin-top:10px"><button class="icon-btn" data-adj="${p.id}">Stock</button><button class="icon-btn" data-edit="${p.id}">Edit</button><button class="icon-btn del" data-del="${p.id}">Delete</button></div></div></div>`; }).join('') : '<div class="empty">No products match your filters.</div>';

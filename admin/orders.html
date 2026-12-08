@@ -80,6 +80,8 @@
 </div></div>
 
 <script src="../assets/js/store.js"></script>
+<script src="../assets/js/payment-config.js"></script>
+<script src="../assets/js/paymongo.js"></script>
 <script src="../assets/js/art.js"></script>
 <script src="../assets/js/admin.js"></script>
 <script>
@@ -88,7 +90,7 @@
   const {Orders, Replacements, Catalog, Auth, ORDER_FLOW, ORDER_LABEL, PAY_LABEL, statusLabel, peso, pesoShort, esc, fmtDate, fmtDateTime, fmtLongDate, downloadCSV} = VH;
   const $ = id => document.getElementById(id);
   const me = Auth.fullName(user);
-  const SB = {pending:'b-yellow',confirmed:'b-blue',preparing:'b-indigo',out:'b-orange',delivered:'b-green',cancelled:'b-gray'};
+  const SB = {unpaid:'b-gray',pending:'b-yellow',confirmed:'b-blue',preparing:'b-indigo',out:'b-orange',delivered:'b-green',cancelled:'b-gray'};
   const NEXT_LABEL = {pending:'Confirm order',confirmed:'Start preparing',preparing:'Mark out for delivery',out:'Mark completed'};
   let stf = 'active', rf = 'all', current = null, repAction = null;
 
@@ -123,7 +125,7 @@
       return `<tr><td><code>${o.ref}</code></td><td class="muted" style="font-size:12.5px;white-space:nowrap">${fmtDateTime(o.placedAt)}</td>
       <td><b>${esc(o.customer)}</b><div class="muted" style="font-size:11.5px">${esc(o.phone)}</div></td>
       <td style="font-size:12.5px;${late?'color:var(--danger);font-weight:700':''}">${o.schedule?fmtDate(o.schedule.date+'T00:00:00')+'<br><span class="muted">'+esc(o.schedule.slot)+'</span>':'-'}${late?' · overdue':''}</td>
-      <td style="font-size:12.5px">${PAY_LABEL[o.pay]}${o.pay!=='cod'?(o.proof?' <span class="badge b-green">proof</span>':' <span class="badge b-red">no proof</span>'):''}</td>
+      <td style="font-size:12.5px">${PAY_LABEL[o.pay]}${o.payment&&o.payment.paid?' <span class="badge b-green">paid</span>':o.status==='unpaid'?' <span class="badge b-gray">not yet</span>':o.pay!=='cod'&&o.pay!=='cop'?(o.proof?' <span class="badge b-green">proof</span>':' <span class="badge b-red">no proof</span>'):''}${o.payment&&o.payment.refundDue?' <span class="badge b-red">refund due</span>':''}</td>
       <td class="r"><b>${peso(o.total)}</b></td><td><span class="badge ${SB[o.status]}">${statusLabel(o)}</span></td>
       <td><button class="btn btn-ghost btn-sm" data-open="${o.ref}">View</button></td></tr>`; }).join('') : '<tr><td colspan="8" class="empty"><div class="ic"></div>No orders in this view.</td></tr>';
   }
@@ -141,7 +143,7 @@
         <div class="od-box"><small>Customer</small><b>${esc(o.customer)}</b><br>${esc(o.phone)}<br><span class="muted">${esc(o.email||'')}</span></div>
         <div class="od-box"><small>Deliver to</small>${esc(o.address)}${o.notes?`<div class="muted" style="margin-top:4px">${esc(o.notes)}</div>`:''}</div>
         <div class="od-box"><small>Schedule</small><b>${o.schedule?fmtLongDate(o.schedule.date+'T00:00:00'):'-'}</b><br>${o.schedule?esc(o.schedule.slot):''}</div>
-        <div class="od-box"><small>Payment</small><b>${PAY_LABEL[o.pay]}</b>${o.pay==='cod'?'<br><span class="muted">Collect '+peso(o.total)+' on delivery</span>':o.proof?(o.proof.data?`<img class="proof-img" src="${o.proof.data}" alt="Proof of payment"/>`:`<br>${esc(o.proof.name)} <span class="muted">(image not stored in this demo)</span>`):'<br><span style="color:var(--danger);font-weight:700">No proof uploaded</span>'}</div>
+        <div class="od-box"><small>Payment</small><b>${PAY_LABEL[o.pay]}</b>${o.payment&&o.payment.paid?`<br><span style="color:var(--success);font-weight:700">Paid via PayMongo</span> <span class="muted">${esc(o.payment.paymentId||'')}${o.payment.livemode===false?' · test mode':''}</span>${o.payment.refundDue?'<br><span style="color:var(--danger);font-weight:700">Order cancelled after payment: refund '+peso(o.total)+' in the PayMongo dashboard</span>':''}`:o.status==='unpaid'?`<br><span class="muted">Waiting for the customer to pay on PayMongo${VH.Pay.timeLeft(o)?' ('+VH.Pay.timeLeft(o)+' left)':''}. Cancelled automatically if unpaid.</span>`:o.pay==='cod'?'<br><span class="muted">Collect '+peso(o.total)+' on delivery</span>':o.proof?(o.proof.data?`<img class="proof-img" src="${o.proof.data}" alt="Proof of payment"/>`:`<br>${esc(o.proof.name)} <span class="muted">(image not stored in this demo)</span>`):'<br><span style="color:var(--danger);font-weight:700">No proof uploaded</span>'}</div>
       </div>
       <table style="margin-bottom:12px"><thead><tr><th>Item</th><th>Qty</th><th class="r">Price</th><th class="r">Amount</th></tr></thead><tbody>
         ${o.items.map(i=>`<tr><td><b>${esc(i.name)}</b> <code>${esc(i.sku)}</code></td><td>${i.qty} ${esc(i.unit||'')}</td><td class="r">${peso(i.price)}</td><td class="r"><b>${peso(i.price*i.qty)}</b></td></tr>`).join('')}
@@ -158,7 +160,7 @@
     $('om-foot').innerHTML = (['pending','confirmed','preparing'].includes(o.status)?`<button class="btn btn-ghost" id="om-cancel" style="color:var(--danger);margin-right:auto">Cancel order</button>`:'') +
       `<button class="btn btn-ghost" data-close="om">Close</button>` + (nx?`<button class="btn btn-primary" id="om-next">${o.method==='pickup'&&o.status==='preparing'?'Mark ready for pickup':NEXT_LABEL[o.status]}</button>`:'');
     if(nx) $('om-next').onclick = ()=>{
-      if(o.status==='pending' && o.pay!=='cod' && !o.proof) return Admin.toast('This cashless order has no proof of payment yet.','warn');
+      if(o.status==='pending' && !['cod','cop'].includes(o.pay) && !o.proof && !(o.payment&&o.payment.paid)) return Admin.toast('This cashless order has no proof of payment yet.','warn');
       Orders.setStatus(o.ref, nx, me); Admin.toast(o.ref+' → '+statusLabel(o,nx),'success'); refresh(); openOrder(o.ref);
     };
     const c = $('om-cancel'); if(c) c.onclick = async ()=>{
@@ -236,6 +238,8 @@
 
   function refresh(){ stats(); renderOrders(); renderDeliv(); renderReps(); }
   refresh();
+  /* Cancel online orders whose time to pay ran out (releases their reserved stock) */
+  if(VH.Pay.enabled()) VH.Pay.sweep().then(n=>{ if(n) refresh(); });
   const h = location.hash.slice(1); if(['orders','deliveries','reps'].includes(h)) tab(h);
 })();
 </script>

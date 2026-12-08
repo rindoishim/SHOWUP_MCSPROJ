@@ -206,9 +206,10 @@
         <div class="sec"><h3 class="sec-t">Payment</h3>
           <div class="pm" id="pm">
             <button class="sel" data-pm="cod"><span id="cod-l">Cash on delivery</span><small id="cod-s">Pay the rider</small></button>
-            <button data-pm="gcash">GCash<small>Scan, then upload proof</small></button>
-            <button data-pm="maya">Maya<small>Scan, then upload proof</small></button>
+            <button data-pm="gcash">GCash<small class="pm-s">Scan, then upload proof</small></button>
+            <button data-pm="maya">Maya<small class="pm-s">Scan, then upload proof</small></button>
           </div>
+          <div class="alert info" id="pm-online"></div>
           <div class="qr-box" id="qr-box">
             <svg class="qr" id="qr" viewBox="0 0 29 29" shape-rendering="crispEdges" role="img" aria-label="Sample payment QR code"></svg>
             <div style="flex:1;min-width:0">
@@ -232,12 +233,15 @@
 </div>
 
 <script src="assets/js/store.js"></script>
+<script src="assets/js/payment-config.js"></script>
+<script src="assets/js/paymongo.js"></script>
 <script src="assets/js/photos.js"></script>
 <script src="assets/js/art.js"></script>
 <script src="assets/js/site.js"></script>
 <script>
 (function(){
-  const {Cart, Catalog, Orders, Auth, RULES, PROMOS, TIME_SLOTS, PAY_LABEL, peso, esc, fmtLongDate} = VH;
+  const {Cart, Catalog, Orders, Auth, Pay, RULES, PROMOS, TIME_SLOTS, PICKUP_SLOTS, PAY_LABEL, peso, esc, fmtLongDate} = VH;
+  const online = Pay.enabled(); // PayMongo set up: GCash/Maya are paid on PayMongo instead of store QR + screenshot
   const $ = id => document.getElementById(id);
   let promo = sessionStorage.getItem('vh_promo') || '';
   let method = sessionStorage.getItem('vh_method') || 'delivery';
@@ -259,7 +263,7 @@
       $('cart-body').innerHTML = `<div class="empty" style="background:var(--paper)"><div class="empty-icon">${Art.cat(9)}</div><div class="empty-title">Your cart is empty</div><p style="margin-bottom:20px;font-size:17px">Browse the catalog, or let Estimate AI build your material list.</p><a class="btn btn-primary" href="materials.html">Shop materials</a> <a class="btn btn-outline" href="estimate.html">Get an estimate</a></div>`;
     } else {
       $('cart-body').innerHTML = t.lines.map(l=>`<div class="ci">
-          <div class="ci-img" data-tile="${UI.tileOf(l.catId)}">${Art.cat(l.catId)}</div>
+          <div class="ci-img" data-tile="${UI.tileOf(l.homeCatId||l.catId)}">${(ph=>ph?`<img src="${esc(ph)}" alt="" loading="lazy" onerror="this.remove()"/>`:'')(UI.photoOf(l))}${Art.cat(l.homeCatId||l.catId)}</div>
           <div><div class="ci-name">${esc(l.name)}</div><div class="ci-meta">${esc(l.sku)} · ${peso(l.price)} / ${esc(l.unit)}</div>
             ${l.stock<=0?'<div class="ci-warn">Now out of stock. Please remove</div>':l.qty>=l.stock?`<div class="ci-warn" style="color:var(--warn)">That's all we have: ${l.stock}</div>`:''}</div>
           <div class="qty-ctrl"><button class="qty-btn" data-q="${l.id}" data-d="-1" aria-label="Decrease">−</button><input class="qty-num" data-set="${l.id}" type="number" min="1" value="${l.qty}" aria-label="Quantity of ${esc(l.name)}"/><button class="qty-btn" data-q="${l.id}" data-d="1" aria-label="Increase">+</button></div>
@@ -290,7 +294,10 @@
     if(promo) $('promo').value = promo;
   }
 
-  document.querySelector('.methods').addEventListener('click', e=>{ const b=e.target.closest('[data-method]'); if(!b) return; method=b.dataset.method; sessionStorage.setItem('vh_method',method); render(); });
+  document.querySelector('.methods').addEventListener('click', e=>{ const b=e.target.closest('[data-method]'); if(!b) return; method=b.dataset.method; sessionStorage.setItem('vh_method',method); render();
+    /* delivery ends at 4 PM: drop a pickup-only window (4-6 PM) when switching back to delivery */
+    if(selSlot && !(pickup() ? PICKUP_SLOTS : TIME_SLOTS).includes(selSlot)) selSlot=null;
+    if(selDate){ renderSlots(); updSched(); } });
   $('cart-body').addEventListener('click', e=>{
     const q = e.target.closest('[data-q]');
     if(q){ const id=+q.dataset.q; const it=Cart.items().find(c=>c.id===id); const p=Catalog.product(id); if(!it) return;
@@ -386,7 +393,7 @@
   $('cal').addEventListener('click', e=>{ const b=e.target.closest('[data-date]'); if(!b) return; selDate=b.dataset.date; selSlot=null; renderCal(); renderSlots(); updSched(); });
   function renderSlots(){
     $('slots').style.display='grid';
-    $('slots').innerHTML = TIME_SLOTS.map(s=>{ const full=!pickup() && Orders.isSlotFull(selDate,s); return `<button type="button" class="slot${selSlot===s?' sel':''}" data-slot="${s}" ${full?'disabled':''}>${s}${full?'<br><small>Fully booked</small>':''}</button>`; }).join('');
+    $('slots').innerHTML = (pickup() ? PICKUP_SLOTS : TIME_SLOTS).map(s=>{ const full=!pickup() && Orders.isSlotFull(selDate,s); return `<button type="button" class="slot${selSlot===s?' sel':''}" data-slot="${s}" ${full?'disabled':''}>${s}${full?'<br><small>Fully booked</small>':''}</button>`; }).join('');
   }
   $('slots').addEventListener('click', e=>{ const b=e.target.closest('[data-slot]'); if(!b) return; selSlot=b.dataset.slot; renderSlots(); updSched(); steps(3); });
   function updSched(){ const el=$('sched'); if(selDate&&selSlot){ el.textContent=(pickup()?'Pickup: ':'Delivery: ')+fmtLongDate(selDate+'T00:00:00')+' · '+selSlot; el.classList.add('show'); } else el.classList.remove('show'); }
@@ -394,7 +401,9 @@
   function setPay(m){
     pay=m; proof=null;
     document.querySelectorAll('#pm button').forEach(b=>b.classList.toggle('sel',b.dataset.pm===m));
-    $('qr-box').classList.toggle('show', m!=='cod');
+    $('qr-box').classList.toggle('show', m!=='cod' && !online);
+    $('pm-online').classList.toggle('show', m!=='cod' && online);
+    if(m!=='cod' && online) $('pm-online').textContent = 'After you place the order, you\'ll go to PayMongo\'s secure page to pay '+peso(totals().total)+' with '+PAY_LABEL[m]+'. You have '+Pay.minutes()+' minutes to pay, or the order is cancelled.';
     $('proof').classList.remove('has'); $('proof-t').textContent='Upload your payment screenshot (required)'; $('proof-in').value='';
     if(m!=='cod'){ $('qr-title').textContent='Scan to pay with '+PAY_LABEL[m]; $('qr-amt').textContent=peso(totals().total); drawQR(m); }
   }
@@ -443,12 +452,14 @@
     if(!pickup() && !city) return fail('Enter your city or municipality.', $('co-city'));
     if(!selDate) return fail('Choose a date on the calendar.');
     if(!selSlot) return fail('Choose a time window.');
-    if(pay!=='cod' && !proof) return fail('Upload your '+PAY_LABEL[pay]+' payment screenshot.');
+    if(pay!=='cod' && !online && !proof) return fail('Upload your '+PAY_LABEL[pay]+' payment screenshot.');
     if(!$('co-terms').checked) return fail('Please agree to the Terms & Conditions and the Return & Replacement Policy.');
     const user = Auth.current();
     const r = Orders.place({ name, phone, email, method, address:[addr,city,prov].filter(Boolean).join(', '), notes:$('co-notes').value.trim(),
-      pay: pay==='cod' && pickup() ? 'cop' : pay, proof, promoCode:promo, schedule:{date:selDate, slot:selSlot} });
+      pay: pay==='cod' && pickup() ? 'cop' : pay, proof, promoCode:promo, schedule:{date:selDate, slot:selSlot},
+      awaitPayMinutes: pay!=='cod' && online ? Pay.minutes() : 0 });
     if(!r.ok) return fail(r.msg);
+    if(r.order.status==='unpaid'){ if(!pickup() && !user.address) Auth.update(user.id,{address:addr,city,province:prov}); sessionStorage.removeItem('vh_promo'); promo=''; return goPay(r.order); }
     if(!pickup() && !user.address) Auth.update(user.id,{address:addr,city,province:prov});
     sessionStorage.removeItem('vh_promo'); promo='';
     const o = r.order;
@@ -467,7 +478,80 @@
     render();
   }
 
+  /* ---- PayMongo: send the customer to pay, and handle their return ---- */
+  if(online) document.querySelectorAll('#pm .pm-s').forEach(x=>x.textContent='Pay on PayMongo');
+
+  function showDone(html, title, sub){
+    $('co-form').style.display='none'; $('co-foot').style.display='none'; $('co-done').style.display='block';
+    $('co-title').textContent=title; $('co-sub').textContent=sub||''; $('co-done').innerHTML=html;
+    if(!$('co-modal').classList.contains('open')) UI.openModal('co-modal');
+  }
+  function orderBox(o){
+    return `<div class="success-box">
+        <div><span>${o.method==='pickup'?'Pickup':'Delivery'}</span><b>${fmtLongDate(o.schedule.date+'T00:00:00')} · ${o.schedule.slot}</b></div>
+        <div><span>${o.method==='pickup'?'Where':'Address'}</span><b style="text-align:right">${esc(o.address)}</b></div>
+        <div><span>Payment</span><b>${PAY_LABEL[o.pay]}${o.payment&&o.payment.paid?' · paid':''}</b></div>
+        <div><span>Total</span><b style="font-family:var(--font-head);font-size:26px">${peso(o.total)}</b></div>
+      </div>`;
+  }
+  /* Create the PayMongo checkout (or reuse it) and leave for PayMongo's page */
+  async function goPay(o){
+    steps(3);
+    showDone(`<div class="success"><h3>Taking you to ${PAY_LABEL[o.pay]}…</h3><div class="ref">Order reference <b>${o.ref}</b></div>
+      <p style="font-size:17px;max-width:520px">You'll pay ${peso(o.total)} on PayMongo's secure page. Don't close this tab.</p></div>`, 'Opening payment', 'Order '+o.ref);
+    try{
+      if(!o.payment.url){ const sess = await Pay.create(o); o = Orders.attachPayment(o.ref, sess); }
+      location.href = o.payment.url;
+    }catch(err){
+      showPayProblem(o, 'We couldn\'t open the payment page: '+err.message);
+    }
+  }
+  function showPayProblem(o, msg){
+    const left = Pay.timeLeft(o);
+    showDone(`<div class="success"><h3>Your order isn't paid yet</h3><div class="ref">Order reference <b>${o.ref}</b></div>
+      <div class="alert error show" role="alert" style="margin:8px 0">${esc(msg)}</div>
+      <p style="font-size:17px;max-width:520px">${left?`We're holding your items for <b id="pay-left">${left}</b> more. Pay before the time runs out, or the order is cancelled and the items go back on the shelf.`:'The time to pay has run out.'}</p>
+      ${orderBox(o)}
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${left?`<button class="btn btn-accent" id="pay-again">Pay ${peso(o.total)} with ${PAY_LABEL[o.pay]}</button>`:''}<button class="btn btn-outline" id="pay-cancel">Cancel order</button><a class="btn btn-ghost" href="account.html#orders">My orders</a></div></div>`,
+      'Payment not finished', 'Order '+o.ref);
+    if($('pay-again')) $('pay-again').onclick = ()=>goPay(Orders.get(o.ref));
+    $('pay-cancel').onclick = async e=>{ e.currentTarget.disabled=true;
+      try{ const r = await Pay.cancel(o.ref, 'Cancelled by customer before paying'); if(r==='paid') return showPaid(Orders.get(o.ref));
+        showDone(`<div class="success"><h3>Order cancelled</h3><div class="ref">Order reference <b>${o.ref}</b></div><p style="font-size:17px">Nothing was charged, and the items are back in stock.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-primary" href="materials.html">Keep shopping</a></div></div>`,'Order cancelled','');
+      }catch(err){ UI.toast('Could not cancel: '+err.message,'danger'); e.currentTarget.disabled=false; } };
+    clearInterval(showPayProblem.t);
+    showPayProblem.t = setInterval(()=>{ const el=$('pay-left'); if(!el) return clearInterval(showPayProblem.t);
+      const l=Pay.timeLeft(Orders.get(o.ref)); if(l) el.textContent=l; else { clearInterval(showPayProblem.t); Pay.sweep().then(()=>returned(o.ref)); } }, 1000);
+  }
+  function showPaid(o){
+    steps(4);
+    showDone(`<div class="success"><h3>Payment received. Thank you, ${esc(o.customer.split(' ')[0])}.</h3>
+      <div class="ref">Order reference <b>${o.ref}</b></div>
+      <p style="font-size:17px;max-width:520px">PayMongo confirmed your ${PAY_LABEL[o.pay]} payment, so there's no screenshot to upload. Your order is now pending confirmation by the store. Track every step in My orders.</p>
+      ${orderBox(o)}
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-primary" href="account.html#orders">Track my order</a><a class="btn btn-outline" href="materials.html">Keep shopping</a></div></div>`, 'Order placed', 'Paid with '+PAY_LABEL[o.pay]);
+  }
+  /* Back from PayMongo (cart.html?pay=done|back&ref=VH-…): ask PayMongo what happened */
+  async function returned(ref){
+    const o = Orders.get(ref); if(!o || !o.payment) return;
+    history.replaceState(null,'',location.pathname);
+    let st;
+    try{ st = await Pay.check(ref); }catch(err){ return showPayProblem(Orders.get(ref), 'We couldn\'t check your payment: '+err.message+' Refresh this page to try again.'); }
+    const cur = Orders.get(ref);
+    if(st==='paid') return cur.status==='cancelled'
+      ? showDone(`<div class="success"><h3>Payment received after the time limit</h3><div class="ref">Order reference <b>${ref}</b></div><p style="font-size:17px;max-width:520px">Your order had already been cancelled when the payment came in. The store will refund ${peso(cur.total)} to your ${PAY_LABEL[cur.pay]} account. Contact us if you have questions.</p></div>`,'Refund coming','')
+      : showPaid(cur);
+    if(cur.status==='cancelled') return showDone(`<div class="success"><h3>This order was cancelled</h3><div class="ref">Order reference <b>${ref}</b></div><p style="font-size:17px">It wasn't paid within ${Pay.minutes()} minutes, so the items went back on the shelf. Nothing was charged.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-primary" href="materials.html">Shop again</a></div></div>`,'Order cancelled','');
+    showPayProblem(cur, st==='expired' ? 'This payment link has expired.' : 'The payment wasn\'t completed.');
+  }
+
   render();
+  if(online){
+    const q = new URLSearchParams(location.search);
+    const ref = q.get('ref') || (location.hash.startsWith('#pay=') ? location.hash.slice(5) : '');
+    if(ref && /^VH-\d+$/.test(ref)) returned(ref).then(()=>Pay.sweep());
+    else Pay.sweep();
+  }
 })();
 </script>
 </body>

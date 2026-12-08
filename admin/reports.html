@@ -52,8 +52,8 @@
   <div class="rep-head">
     <div><h2>Sales & Inventory Report</h2><div class="muted" style="font-size:13px" id="range-lbl"></div></div>
     <div class="toolbar no-print" style="margin:0">
-      <select class="select auto" id="range"><option value="7">Last 7 days</option><option value="14" selected>Last 14 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select>
-      <select class="select auto" id="channel"><option value="">All channels</option><option value="In-store">In-store (POS)</option><option value="Online">Online orders</option></select>
+      <select class="select auto" id="range" aria-label="Date range"><option value="7">Last 7 days</option><option value="14" selected>Last 14 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select>
+      <select class="select auto" id="channel" aria-label="Sales channel"><option value="">All channels</option><option value="In-store">In-store (POS)</option><option value="Online">Online orders</option></select>
       <button class="btn btn-ghost" id="csv">Sales CSV</button>
       <button class="btn btn-primary" onclick="window.print()">Print</button>
     </div>

@@ -13,8 +13,8 @@ Each item Vreymar sells is shown the way a field guide shows a specimen: alone o
 - Heights use `dvh` with a `vh` fallback.
 
 ## Images
-- Product and category photos are placeholders: the drawn artwork from art.js on the tile.
-- To add a real photo, set `img` on a product (store.js seed) or add it to `assets/js/photos.js`. Photos sit on the tile with `mix-blend-mode: multiply`, so white studio backgrounds disappear.
+- Product and category photos: the drawn artwork from art.js on the tile is the fallback when an item has no photo.
+- To add a real photo, set `img` on a product (store.js seed) or add it to `assets/js/photos.js` (`VH_PHOTOS[sku]`, an array for a swipe gallery; `VH_PHOTO_SOURCES[sku]` credits the store, and `similar: true` adds a "sample photo" note on the product page). Photo tiles turn plain white with a 1px `--line` inset and no blend mode, everywhere a photo appears: product cards, quick view, product gallery, side lists, cart lines, estimate rows, POS and the inventory grid.
 
 ## Textures (faint, one per surface, never under long text)
 All are inline SVG noise or CSS gradients (tokens in site.css / admin.css); there are no image files.

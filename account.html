@@ -206,6 +206,8 @@
 </div>
 
 <script src="assets/js/store.js"></script>
+<script src="assets/js/payment-config.js"></script>
+<script src="assets/js/paymongo.js"></script>
 <script src="assets/js/photos.js"></script>
 <script src="assets/js/art.js"></script>
 <script src="assets/js/site.js"></script>
@@ -235,6 +237,8 @@
   const active = o => !['delivered','cancelled'].includes(o.status);
 
   function tracker(o){
+    if(o.status==='unpaid'){ const left=VH.Pay.timeLeft(o);
+      return `<div class="note" style="border-color:var(--warn)">${left?`Waiting for your ${PAY_LABEL[o.pay]} payment. We're holding your items for <b data-left="${o.ref}">${left}</b> more; after that the order is cancelled.`:'The time to pay has run out. This order will be cancelled.'}</div>`; }
     if(o.status==='cancelled') return `<div class="note">This order was cancelled${o.history.length?' on '+fmtDateTime(o.history[o.history.length-1].at):''}. Any reserved stock was released.</div>`;
     const cur = ORDER_FLOW.indexOf(o.status);
     return `<div class="track">${ORDER_FLOW.map((s,i)=>{ const h=o.history.find(x=>x.status===s);
@@ -261,11 +265,13 @@
         </tbody></table>
         <div class="meta">
           <div><small>${o.method==='pickup'?'Pickup':'Delivery'} schedule</small>${o.schedule?fmtLongDate(o.schedule.date+'T00:00:00')+' · '+esc(o.schedule.slot):'-'}</div>
-          <div><small>Payment</small>${PAY_LABEL[o.pay]||esc(o.pay)}${o.proof?' · screenshot sent':''}</div>
+          <div><small>Payment</small>${PAY_LABEL[o.pay]||esc(o.pay)}${o.payment&&o.payment.paid?' · paid via PayMongo':o.proof?' · screenshot sent':''}${o.payment&&o.payment.refundDue?' · refund due':''}</div>
           <div><small>${o.method==='pickup'?'Where':'Deliver to'}</small>${esc(o.address)}</div>
         </div>
         ${reps.length?`<div class="note" style="margin:-4px 0 14px">${reps.length} replacement request${reps.length>1?'s':''} filed for this order. See Replacements.</div>`:''}
         <div class="acts">
+          ${o.status==='unpaid'&&VH.Pay.timeLeft(o)?`<a class="btn btn-sm btn-accent" href="cart.html?ref=${o.ref}">Pay ${peso(o.total)} now</a>`:''}
+          ${o.status==='unpaid'?`<button class="btn btn-sm btn-danger" data-cancel-unpaid="${o.ref}">Cancel order</button>`:''}
           ${o.status==='pending'?`<button class="btn btn-sm btn-danger" data-cancel="${o.ref}">Cancel order</button>`:''}
           ${elig?`<button class="btn btn-sm btn-primary" data-rep="${o.ref}">Report a problem</button>`:''}
           <button class="btn btn-sm btn-outline" data-reorder="${o.ref}">Reorder these items</button>
@@ -283,7 +289,7 @@
     const list = mine();
     const del = list.filter(o=>o.status==='delivered').length, prog = list.filter(active).length;
     $('st-total').textContent = list.length; $('st-del').textContent = del; $('st-prog').textContent = prog;
-    $('st-spent').textContent = pesoShort(list.filter(o=>o.status!=='cancelled').reduce((a,o)=>a+o.total,0));
+    $('st-spent').textContent = pesoShort(list.filter(o=>o.status!=='cancelled'&&o.status!=='unpaid').reduce((a,o)=>a+o.total,0));
     $('b-orders').style.display = prog?'':'none'; $('b-orders').textContent = prog;
     const act = list.filter(active);
     $('dash-active').innerHTML = act.length ? act.map(o=>orderCard(o,true)).join('') : `<div class="empty" style="background:var(--paper)"><div class="empty-icon">${Art.cat(12)}</div><div class="empty-title">Nothing on the way</div><p style="margin-bottom:16px">Orders you place will show their progress here.</p><a class="btn btn-primary" href="materials.html">Shop materials</a></div>`;
@@ -309,6 +315,8 @@
 
   document.addEventListener('click', e=>{
     const t = e.target.closest('[data-toggle]'); if(t){ const c=t.closest('.oc'); c.classList.toggle('open'); t.setAttribute('aria-expanded', c.classList.contains('open')); return; }
+    const cu = e.target.closest('[data-cancel-unpaid]'); if(cu){ if(confirm('Cancel order '+cu.dataset.cancelUnpaid+'? Nothing has been charged.')){ cu.disabled=true;
+        VH.Pay.cancel(cu.dataset.cancelUnpaid,'Cancelled by customer before paying').then(r=>{ UI.toast(r==='paid'?'This order was already paid, so it was kept.':'Order '+cu.dataset.cancelUnpaid+' cancelled.'); render(); }).catch(err=>{ UI.toast('Could not cancel: '+err.message,'danger'); cu.disabled=false; }); } return; }
     const c = e.target.closest('[data-cancel]'); if(c){ if(confirm('Cancel order '+c.dataset.cancel+'? Reserved stock will be released.')){ Orders.setStatus(c.dataset.cancel,'cancelled',Auth.fullName(user)); UI.toast('Order '+c.dataset.cancel+' cancelled.'); render(); } return; }
     const ro = e.target.closest('[data-reorder]'); if(ro){ const o=Orders.get(ro.dataset.reorder); let n=0,miss=0; o.items.forEach(i=>{ const r=Cart.add(i.id,i.qty); r.ok?n++:miss++; }); UI.toast(n+' item(s) added to your cart'+(miss?' · '+miss+' out of stock':''), miss?'warn':'success'); return; }
     const rp = e.target.closest('[data-rep]'); if(rp){ openRep(rp.dataset.rep); return; }
@@ -386,6 +394,10 @@
   };
 
   header(); fillProfile(); render();
+  /* Unpaid PayMongo orders: cancel the ones past their deadline, and count down the rest */
+  if(VH.Pay.enabled()) VH.Pay.sweep().then(n=>{ if(n) render(); });
+  setInterval(()=>{ document.querySelectorAll('[data-left]').forEach(el=>{ const l=VH.Pay.timeLeft(Orders.get(el.dataset.left));
+    if(l) el.textContent=l; else { el.removeAttribute('data-left'); VH.Pay.sweep().then(render); } }); }, 1000);
   const h = location.hash.slice(1); if(['dashboard','orders','replacements','profile'].includes(h)) show(h);
   window.addEventListener('hashchange', ()=>{ const v=location.hash.slice(1); if(document.getElementById('v-'+v)) show(v); });
 })();
