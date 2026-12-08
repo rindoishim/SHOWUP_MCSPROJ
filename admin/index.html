@@ -26,8 +26,11 @@
 .li:last-child{border:none}
 .li .grow{flex:1;min-width:0}
 .li b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.qa{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.qa a{display:flex;align-items:center;gap:10px;padding:14px;border:1px solid var(--line);border-radius:var(--r-md);text-decoration:none;color:var(--text);font-weight:600;font-size:13.5px;background:var(--paper);transition:all .15s}
+/* quick actions flow and stretch to fill each row, so zooming in never leaves one button alone on a line */
+.qa{display:flex;flex-wrap:wrap;gap:8px;flex:1 1 520px;max-width:760px;justify-content:flex-end}
+.qa a{flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:0 16px;border:1px solid var(--line);border-radius:var(--r-pill);text-decoration:none;color:var(--text);font-weight:500;font-size:14px;white-space:nowrap;background:var(--paper);transition:background-color .15s,border-color .15s}
+.hello > div:first-child{flex:1 1 260px}
+@media (max-width:1240px){ .qa{max-width:none;flex-basis:100%} }
 .qa a:hover{border-color:var(--line-2);background:var(--sunken)}
 .qa span{font-size:22px}
 @media (max-width:1100px){.grid{grid-template-columns:1fr}}
@@ -35,7 +38,7 @@
 </head>
 <body>
 <main id="main">
-  <div class="hello"><div><h1 id="hello"></h1><p id="today"></p></div><div class="qa" id="qa" style="min-width:min(100%,520px)"></div></div>
+  <div class="hello"><div><h1 id="hello"></h1><p id="today"></p></div><div class="qa" id="qa"></div></div>
   <div class="stats" id="stats"></div>
   <div class="grid">
     <div class="card"><div class="card-head"><span class="card-title">Sales, last 7 days</span><div class="legend"><span><i style="background:var(--primary)"></i>In-store (POS)</span><span><i style="background:var(--accent)"></i>Online</span></div></div><div class="card-body"><div class="chart" id="chart"></div></div></div>
@@ -96,7 +99,7 @@
     <div class="col-bars" style="height:${Math.max(1,t/max*150)}px"><i style="height:${t?x.pos/t*100:0}%;background:var(--primary)"></i><i style="height:${t?x.on/t*100:0}%;background:var(--accent)"></i></div>
     <div class="col-d">${x.d.toLocaleDateString('en-PH',{weekday:'short'})}</div></div>`; }).join('');
 
-  $('low').innerHTML = low.length ? low.slice(0,10).map(p=>`<div class="li"><div class="grow"><b>${esc(p.name)}</b><span class="muted">${esc(p.sku)} · min ${p.threshold}</span></div><span class="badge ${p.stock===0?'b-red':'b-yellow'}">${p.stock} ${esc(p.unit)}</span></div>`).join('') : '<div class="empty"><div class="ic">✅</div>All products are well stocked.</div>';
+  $('low').innerHTML = low.length ? low.slice(0,10).map(p=>`<div class="li"><div class="grow"><b>${esc(p.name)}</b><span class="muted">${esc(p.sku)} · min ${p.threshold}</span></div><span class="badge ${p.stock===0?'b-red':'b-yellow'}">${p.stock} ${esc(p.unit)}</span></div>`).join('') : '<div class="empty">All products are well stocked.</div>';
 
   const orders = Orders.all().slice().sort((a,b)=>new Date(b.placedAt)-new Date(a.placedAt));
   const SB = {pending:'b-yellow',confirmed:'b-blue',preparing:'b-indigo',out:'b-orange',delivered:'b-green',cancelled:'b-gray'};

@@ -20,7 +20,13 @@
     fence: { title: 'Perimeter Fence Wall', icon: '', areaLabel: 'Wall face area', hint: '20m long × 2m high = 40 sqm of wall' },
     roofing: { title: 'Roof Replacement', icon: '', areaLabel: 'Roof area', hint: 'Use the sloped roof surface area' },
     flooring: { title: 'Floor Tiling', icon: '◼️', areaLabel: 'Floor area', hint: 'Area of the floor to be tiled' },
-    painting: { title: 'Repainting', icon: '', areaLabel: 'Floor area of the room', hint: 'Walls are computed from the floor area' }
+    painting: { title: 'Repainting', icon: '', areaLabel: 'Floor area of the room', hint: 'Walls are computed from the floor area' },
+    /* small projects: sized in centimeters (length x width x height), not square meters */
+    table: { title: 'Wooden Table', icon: '', small: true, size: [120, 60, 75], hint: 'A table for 4 is about 120 × 60 cm and 75 cm high' },
+    shelf: { title: 'Wooden Shelf', icon: '', small: true, size: [80, 30, 150], hint: 'A bookshelf is about 80 cm wide, 30 cm deep, 150 cm high' },
+    bench: { title: 'Wooden Bench', icon: '', small: true, size: [120, 35, 45], hint: 'A 2-seater bench is about 120 × 35 cm and 45 cm high' },
+    cabinet: { title: 'Wooden Cabinet', icon: '', small: true, size: [80, 45, 90], hint: 'A base cabinet is about 80 cm wide, 45 cm deep, 90 cm high' },
+    woodwork: { title: 'Small Woodwork', icon: '', small: true, size: [60, 40, 40], hint: 'Measure the finished piece: length × width × height' }
   };
 
   const INCLUDE_DEFAULTS = {
@@ -30,8 +36,19 @@
     fence: ['paint'],
     roofing: [],
     flooring: [],
-    painting: ['paint']
+    painting: ['paint'],
+    table: ['finish', 'fasteners'], shelf: ['finish', 'fasteners'], bench: ['finish', 'fasteners'], cabinet: ['finish', 'fasteners', 'hardware'], woodwork: ['finish', 'fasteners']
   };
+
+  /* what a small project is, from the description */
+  function detectSmall(prompt) {
+    const p = (prompt || '').toLowerCase();
+    if (/cabinet|cupboard|aparador|drawer|wardrobe/.test(p)) return 'cabinet';
+    if (/shelf|shelves|bookcase|estante|rack/.test(p)) return 'shelf';
+    if (/bench|upuan|stool|chair|bangko/.test(p)) return 'bench';
+    if (/table|mesa|desk|workbench/.test(p)) return 'table';
+    return 'woodwork';
+  }
 
   function detectType(prompt, spec) {
     spec = spec || {};
@@ -141,6 +158,29 @@
       cat('masonry', 'Floor Preparation', [L('MA-001', q(A * 0.15), 'Leveling screed'), L('MA-004', q(A * 0.02))]);
     }
 
+    else if (TYPES[type].small) {
+      /* sizes in meters; pieces = how many to build */
+      const d = spec.dims || {}, n = Math.max(1, Math.round(d.pieces || 1));
+      const Lm = (d.l || TYPES[type].size[0]) / 100, Wm = (d.w || TYPES[type].size[1]) / 100, Hm = (d.h || TYPES[type].size[2]) / 100;
+      const SHEET = 2.97, STICK = 2.44;              // 4x8 plywood sheet (sqm), 8ft lumber (m)
+      let board = 0, frame = 0, screws = 0, doors = 0;
+      if (type === 'table') { board = Lm * Wm; frame = 4 * Hm + 2 * (Lm + Wm); screws = 24; }
+      else if (type === 'bench') { board = Lm * Wm; frame = 4 * Hm + 2 * (Lm + Wm); screws = 20; }
+      else if (type === 'shelf') { const levels = Math.max(2, Math.round(Hm / 0.35) + 1); board = 2 * Wm * Hm + levels * Lm * Wm + Lm * Hm * 0.5; frame = 0; screws = levels * 8 + 8; }
+      else if (type === 'cabinet') { board = 2 * Wm * Hm + 2 * Lm * Wm + Lm * Hm * 2; frame = 2 * (Lm + Wm); screws = 40; doors = Lm > 0.6 ? 2 : 1; }
+      else { board = Lm * Wm + 2 * (Lm + Wm) * Hm; frame = 2 * (Lm + Wm); screws = 16; }
+      const sheets = q(board * n * 1.15 / SHEET);       // 15% for cuts and waste
+      const sticks = frame ? q(frame * n * 1.1 / STICK) : 0;
+      const wood = [L('LW-001', sheets, 'Covers ' + (board * n).toFixed(2) + ' sqm of board plus 15% for cuts')];
+      if (sticks) wood.push(L('LW-002', sticks, 'Legs and frame, ' + (frame * n).toFixed(1) + ' m of 2×4 plus 10%'));
+      cat('wood', 'Wood', wood);
+      if (has('fasteners')) cat('fasteners', 'Screws and Nails', [L('HW-003', q(screws * n * 1.1), '10% spare'), L('HW-005', 1, 'For back panels and light joints')]);
+      if (has('hardware') && doors) cat('hardware', 'Hinges', [L('DH-004', doors * n, 'One pair per door')]);
+      if (has('finish')) { const surf = board * 2 * n + frame * 0.3 * n; cat('finish', 'Finish', [L('PA-003', q(surf * 2 / 10), '2 coats, about 10 sqm per liter'), L('HT-006', 1, 'Or use a brush')]); }
+      if (has('tools')) cat('tools', 'Tools', [L('HT-003', 1), L('PT-003', 1, 'For curved and straight cuts'), L('PT-002', 1, 'Pilot holes and driving screws'), L('HT-001', 1)]);
+      if (has('safety')) cat('safety', 'Safety', [L('SF-003', 1), L('SF-002', 1)]);
+    }
+
     else if (type === 'painting') {
       const wall = perim * 2.7;
       cat('finish', 'Paint & Preparation', [L('PA-005', q(wall / 12), 'Patch & smoothen'), L('PA-004', q(wall / 30)), L('PA-001', q(wall * 2 / 35), '2 coats'), L('HT-006', q(1 + wall / 80))]);
@@ -154,8 +194,8 @@
    */
   function generate(opts) {
     const spec = opts.spec || {};
-    const type = opts.type || detectType(opts.prompt, spec);
-    const A = Math.max(0.5, parseFloat(opts.sqm) || areaFromPrompt(opts.prompt) || 6);
+    const type = opts.type || (spec.small ? detectSmall(opts.prompt) : detectType(opts.prompt, spec));
+    const A = TYPES[type].small ? 0 : Math.max(0.5, parseFloat(opts.sqm) || areaFromPrompt(opts.prompt) || 6);
     const tier = opts.budget || 'mid';
     let inc = opts.includes;
     if (!inc) {
@@ -179,7 +219,8 @@
 
     let laborPct = 0.20;
     const fl = (spec.floorLevel || '');
-    if (/2nd|3rd|4th/.test(fl)) { laborPct = 0.25; notes.push('Labor raised to 25% for hauling materials above ground floor.'); }
+    if (TYPES[type].small) { laborPct = 0; notes.push('Small project: labor is not included. If you want a carpenter, ask our staff for a quote.'); notes.push('We can cut plywood to your sizes at the counter. Bring or attach your cut list.'); }
+    else if (/2nd|3rd|4th/.test(fl)) { laborPct = 0.25; notes.push('Labor raised to 25% for hauling materials above ground floor.'); }
     if (/narrow|limited/i.test(spec.siteAccess || '')) notes.push('Limited site access. Let us know so we can send a smaller truck.');
     if (/soft|filled/i.test(spec.soilCondition || '') && (type === 'fence' || type === 'bedroom')) notes.push('Soft or filled soil may need deeper footings; consult an engineer.');
     if (spec.hasBlueprint) notes.push('Blueprint "' + spec.blueprintName + '" attached. Our staff will review it when you order.');
@@ -190,10 +231,10 @@
     const labor = Math.round(materials * laborPct);
     const contingency = Math.round(materials * 0.10);
     return {
-      type, title: TYPES[type].title, icon: TYPES[type].icon, sqm: A, budget: tier, includes: inc,
+      type, title: TYPES[type].title, icon: TYPES[type].icon, small: !!TYPES[type].small, dims: TYPES[type].small ? spec.dims : null, sqm: A, budget: tier, includes: inc,
       categories, materials, lineCount, laborPct, labor, contingency, grand: Math.round(materials) + labor + contingency, notes
     };
   }
 
-  global.Estimator = { generate, detectType, areaFromPrompt, TYPES, INCLUDE_DEFAULTS };
+  global.Estimator = { generate, detectType, detectSmall, areaFromPrompt, TYPES, INCLUDE_DEFAULTS };
 })(window);

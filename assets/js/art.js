@@ -32,6 +32,8 @@
     // 12 Doors & hardware, door with knob
     12: ['Door', `<rect x="32" y="14" width="56" height="94" fill="${D}"/><rect x="38" y="20" width="44" height="88" fill="${A}"/><rect x="44" y="28" width="32" height="30" fill="#d38f12"/><rect x="44" y="66" width="32" height="34" fill="#d38f12"/><circle cx="74" cy="62" r="4" fill="${D}"/>`]
   };
+  /* 13: glue tube */
+  ART[13] = ['Adhesive tube', `<rect x="34" y="40" width="44" height="64" rx="6" fill="${S}"/><rect x="34" y="58" width="44" height="22" fill="${A}"/><rect x="48" y="26" width="16" height="14" fill="${D}"/><polygon points="52,12 60,12 58,26 54,26" fill="${D}"/>`];
   const FALLBACK = ['Item', `<rect x="26" y="34" width="68" height="56" fill="${S}"/><rect x="26" y="34" width="68" height="14" fill="${A}"/>`];
 
   global.Art = {

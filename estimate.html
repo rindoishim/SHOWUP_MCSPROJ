@@ -47,6 +47,20 @@
 .sqm{display:flex;align-items:center;max-width:240px;padding:4px;border-radius:var(--r-md);background:var(--sunken);border:1px solid var(--line);transition:border-color .2s,box-shadow .2s}
 .sqm:focus-within{border-color:var(--ink);box-shadow:0 0 0 4px var(--line)}
 .sqm input{flex:1;min-width:0;padding:6px 12px;border:0;background:transparent;font-size:26px;font-weight:600;letter-spacing:-.04em;color:var(--ink);outline:none;font-variant-numeric:tabular-nums}
+.mode{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:var(--r-lg);background:var(--sunken);border:1px solid var(--line)}
+.mode button{border:0;border-radius:var(--r-md);background:transparent;padding:12px 14px;text-align:left;font-family:inherit;cursor:pointer;color:var(--ink-2);transition:background-color .15s,box-shadow .15s}
+.mode button b{display:block;font-size:15px;font-weight:600;color:var(--ink)}
+.mode button span{font-size:13px;color:var(--muted)}
+.mode button[aria-pressed="true"]{background:var(--paper);box-shadow:0 0 0 1px var(--ink)}
+.dims{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,.8fr);gap:8px;max-width:560px}
+.dims label{font-size:13px;color:var(--muted);display:block;margin-bottom:4px}
+.dims .sqm{max-width:none}
+.dims .sqm input{font-size:20px;padding:6px 8px}
+.dims .sqm span{padding:0 10px;height:34px}
+.small-only{display:none}
+.is-small .small-only{display:block}
+.is-small .big-only{display:none!important}
+@media (max-width:560px){ .dims{grid-template-columns:repeat(2,minmax(0,1fr))} .mode{grid-template-columns:1fr} }
 .sqm span{padding:0 14px;height:40px;display:flex;align-items:center;border-radius:var(--r-sm);background:var(--paper);font-size:14px;font-weight:500;color:var(--muted)}
 .budget{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .bud{border:1px solid var(--line);border-radius:var(--r-lg);padding:16px 16px 18px;cursor:pointer;background:var(--sunken);text-align:left;font-family:inherit;transition:border-color .15s,background-color .15s,box-shadow .15s}
@@ -216,12 +230,12 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
   <div class="est-right">
   <div id="step-1">
     <div class="form-title">Tell us about your project</div>
-    <div class="form-sub">Next, you'll upload your plan and site details, both are required for an accurate list.</div>
+    <div class="form-sub" id="s1-sub">Next, you'll upload your plan and site details, both are required for an accurate list.</div>
     <div class="fg">
       <label class="fl" for="prompt">What do you want to build?</label>
       <div class="fsub">Describe your project in plain language (English or Taglish is fine).</div>
       <textarea class="textarea prompt" id="prompt" placeholder="e.g. Build a restroom with a toilet bowl, shower head, and lavatory sink."></textarea>
-      <div class="suggest" id="suggest">
+      <div class="suggest big-only" id="suggest">
         <button data-q="Build a restroom with a toilet bowl, shower head, and lavatory sink" data-a="3">Restroom</button>
         <button data-q="Add a new bedroom with gypsum ceiling, lights, and outlets" data-a="12">Bedroom</button>
         <button data-q="Renovate kitchen with stainless sink, backsplash tiles, and outlets" data-a="8">Kitchen</button>
@@ -230,9 +244,32 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
         <button data-q="Retile the living room floor" data-a="20">Floor tiling</button>
         <button data-q="Repaint bedroom walls" data-a="12">Repaint</button>
       </div>
+      <div class="suggest small-only" id="suggest-s">
+        <button data-q="Make a wooden dining table" data-d="120,60,75">Wooden table</button>
+        <button data-q="Build a wooden bookshelf" data-d="80,30,150">Bookshelf</button>
+        <button data-q="Make a wooden bench for the garden" data-d="120,35,45">Bench</button>
+        <button data-q="Build a small wooden cabinet with doors" data-d="80,45,90">Cabinet</button>
+      </div>
       <div class="detected" id="detected"></div>
     </div>
     <div class="fg">
+      <span class="fl">How big is the project?</span>
+      <div class="mode" id="mode" role="group" aria-label="Project size">
+        <button type="button" data-m="area" aria-pressed="true"><b>Room or area</b><span>Measured in square meters (sqm)</span></button>
+        <button type="button" data-m="small" aria-pressed="false"><b>Small project</b><span>Furniture or a single item, measured in cm</span></button>
+      </div>
+    </div>
+    <div class="fg small-only">
+      <span class="fl">Size of the finished piece</span>
+      <div class="dims">
+        <div><label for="d-l">Length</label><div class="sqm"><input id="d-l" type="number" min="1" step="1" placeholder="120"/><span>cm</span></div></div>
+        <div><label for="d-w">Width</label><div class="sqm"><input id="d-w" type="number" min="1" step="1" placeholder="60"/><span>cm</span></div></div>
+        <div><label for="d-h">Height</label><div class="sqm"><input id="d-h" type="number" min="1" step="1" placeholder="75"/><span>cm</span></div></div>
+        <div><label for="d-n">How many</label><div class="sqm"><input id="d-n" type="number" min="1" step="1" value="1"/><span>pc</span></div></div>
+      </div>
+      <div class="hint" id="dim-hint" style="margin-top:8px">Example: a table for 4 is about 120 × 60 cm and 75 cm high</div>
+    </div>
+    <div class="fg big-only">
       <label class="fl" for="sqm" id="area-label">Total floor area</label>
       <div class="sqm"><input id="sqm" type="number" value="3" min="0.5" step="0.5"/><span>sqm</span></div>
       <div class="hint" id="area-hint" style="margin-top:8px">Example: a 2m × 1.5m restroom = 3 sqm</div>
@@ -251,7 +288,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
 
   <div id="step-2" hidden>
     <button class="back-btn" id="back-1" type="button"><span class="chev" style="transform:rotate(90deg)"></span>Back to your project</button>
-    <div class="form-title">Upload your plan and site details</div>
+    <div class="form-title" id="s2-title">Upload your plan and site details</div>
     <div class="form-sub" id="s2-sub">Everything on this step is required unless marked optional.</div>
 
     <div class="fg">
@@ -262,7 +299,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
       <div class="field-err" id="e-bp"></div>
     </div>
 
-    <div class="fg">
+    <div class="fg big-only">
       <span class="fl">Project type and scope</span>
       <div class="grid-2">
         <div class="field"><label class="label" for="sp-ctype">Construction type</label><select class="select" id="sp-ctype" required><option value="">Choose one</option><optgroup label="Residential"><option>New Construction</option><option>Room Addition / Extension</option><option>Renovation / Remodeling</option><option>Repair / Patching</option></optgroup><optgroup label="Structural / Civil"><option>Perimeter Fence / Wall</option><option>Roof Replacement</option><option>Flooring Installation Only</option></optgroup></select></div>
@@ -271,7 +308,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
       </div>
     </div>
 
-    <div class="fg">
+    <div class="fg big-only">
       <span class="fl">Site</span>
       <div class="grid-2">
         <div class="field"><label class="label" for="sp-floor">Floor level</label><select class="select" id="sp-floor" required><option value="">Choose one</option><option>Ground Floor</option><option>2nd Floor</option><option>3rd Floor</option><option>4th Floor and above</option></select></div>
@@ -284,7 +321,14 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
     <div class="fg">
       <span class="fl">What should the list cover?</span>
       <div class="fsub">Choose at least one. We pre-selected what this kind of project usually needs.</div>
-      <div class="checks" id="sp-inc">
+      <div class="checks small-only" id="sp-inc-s">
+        <label class="ck"><input type="checkbox" value="fasteners"/> Screws and nails</label>
+        <label class="ck"><input type="checkbox" value="finish"/> Varnish and finishing</label>
+        <label class="ck"><input type="checkbox" value="hardware"/> Hinges (for doors)</label>
+        <label class="ck"><input type="checkbox" value="tools"/> Tools (saw, drill, tape)</label>
+        <label class="ck"><input type="checkbox" value="safety"/> Safety goggles and gloves</label>
+      </div>
+      <div class="checks big-only" id="sp-inc">
         <label class="ck"><input type="checkbox" value="plumbing"/> Plumbing and fixtures</label>
         <label class="ck"><input type="checkbox" value="electrical"/> Electrical wiring and outlets</label>
         <label class="ck"><input type="checkbox" value="waterproofing"/> Waterproofing</label>
@@ -297,10 +341,10 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
     </div>
 
     <details class="fg prefs">
-      <summary class="fl">Material preferences <span class="opt">optional</span></summary>
+      <summary class="fl"><span id="prefs-t">Material preferences</span> <span class="opt">optional</span></summary>
       <div class="grid-2" style="margin-top:12px">
-        <div class="field"><label class="label" for="sp-tile">Floor tile</label><select class="select" id="sp-tile"><option value="">Follow my budget</option><option>Standard Ceramic (Economy)</option><option>Porcelain (Mid-range / Premium)</option></select></div>
-        <div class="field"><label class="label" for="sp-fix">Plumbing fixtures</label><select class="select" id="sp-fix"><option value="">Follow my budget</option><option>Economy (local brands)</option><option>Premium (American Standard)</option></select></div>
+        <div class="field big-only"><label class="label" for="sp-tile">Floor tile</label><select class="select" id="sp-tile"><option value="">Follow my budget</option><option>Standard Ceramic (Economy)</option><option>Porcelain (Mid-range / Premium)</option></select></div>
+        <div class="field big-only"><label class="label" for="sp-fix">Plumbing fixtures</label><select class="select" id="sp-fix"><option value="">Follow my budget</option><option>Economy (local brands)</option><option>Premium (American Standard)</option></select></div>
         <div class="field full"><label class="label" for="sp-notes">Notes for our staff</label><textarea class="textarea" id="sp-notes" placeholder="Special requirements, design preferences, constraints…"></textarea></div>
       </div>
     </details>
@@ -372,10 +416,37 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
   const $ = id => document.getElementById(id);
   const BUD = {eco:'Economy',mid:'Mid-range',pre:'Premium'};
   let budget = 'mid', spec = null, result = null, lastPrompt = '';
+  /* project size: 'area' (rooms, walls, roofs in sqm) or 'small' (furniture and single items in cm) */
+  let mode = 'area', modeTouched = false;
+  const SMALL_WORDS = /\b(table|mesa|desk|shelf|shelves|bookshelf|bookcase|estante|bench|bangko|stool|chair|upuan|cabinet|cupboard|aparador|drawer|wardrobe|rack|furniture|birdhouse|planter box|dog house)\b/;
+  function setMode(m, byUser){
+    mode = m; if(byUser) modeTouched = true;
+    $('input').classList.toggle('is-small', m==='small');
+    $('mode').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.m===m));
+    $('prefs-t').textContent = m==='small' ? 'Notes for our staff' : 'Material preferences';
+    $('s1-sub').textContent = m==='small' ? 'Small projects only need the size. A sketch on the next step is optional.' : "Next, you'll upload your plan and site details, both are required for an accurate list.";
+    $('to-step-2').textContent = m==='small' ? 'Continue to sketch and options' : 'Continue to plan and site details';
+    $('ws-2').querySelector('b').textContent = m==='small' ? 'Sketch and options' : 'Plan and site details';
+    $('ws-2').querySelector('span').textContent = m==='small' ? 'Optional sketch, what to include' : 'Blueprint, site and scope';
+    updateDetected();
+  }
+  $('mode').addEventListener('click', e=>{ const b=e.target.closest('[data-m]'); if(b) setMode(b.dataset.m, true); });
+  // an empty size box uses the typical size shown in it, so "make a table" works without measuring first
+  const cm = id => { const v = +$(id).value; return v > 0 ? v : +$(id).placeholder; };
+  const dims = () => ({ l:cm('d-l'), w:cm('d-w'), h:cm('d-h'), pieces:Math.max(1,Math.round(+$('d-n').value||1)) });
+  const sizeText = d => d.l+' × '+d.w+' × '+d.h+' cm'+(d.pieces>1?' · '+d.pieces+' pcs':'');
   try{ spec = JSON.parse(sessionStorage.getItem('vh_spec')||'null'); }catch(e){}
 
   function updateDetected(){
     const p = $('prompt').value.trim();
+    if(!modeTouched && mode==='area' && SMALL_WORDS.test(p.toLowerCase()) && !/kitchen|restroom|bathroom|room\b/.test(p.toLowerCase())) return setMode('small');
+    if(mode==='small'){
+      const T = Estimator.TYPES[Estimator.detectSmall(p)];
+      $('detected').innerHTML = p ? `Looks like: <b>${T.title}</b>` : '';
+      $('dim-hint').textContent = 'Example: ' + T.hint;
+      ['d-l','d-w','d-h'].forEach((id,i)=>$(id).placeholder = T.size[i]);
+      return;
+    }
     if(!p){ $('detected').innerHTML=''; return; }
     const t = Estimator.detectType(p, {}); const T = Estimator.TYPES[t];
     $('detected').innerHTML = `Looks like: <b>${T.title}</b>`;
@@ -384,6 +455,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
     const a = Estimator.areaFromPrompt(p); if(a) $('sqm').value = a;
   }
   $('prompt').addEventListener('input', updateDetected);
+  $('suggest-s').addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b) return; $('prompt').value=b.dataset.q; const d=b.dataset.d.split(','); $('d-l').value=d[0]; $('d-w').value=d[1]; $('d-h').value=d[2]; updateDetected(); });
   $('suggest').addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b) return; $('prompt').value=b.dataset.q; $('sqm').value=b.dataset.a; updateDetected(); });
   $('budget').addEventListener('click', e=>{ const b=e.target.closest('.bud'); if(!b) return; budget=b.dataset.b; document.querySelectorAll('.bud').forEach(x=>x.classList.toggle('on',x===b)); });
 
@@ -397,12 +469,28 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
   function step1Errors(){
     const err = [];
     if($('prompt').value.trim().length < 8) err.push(['prompt','Describe what you want to build in a few words.']);
-    if(!(parseFloat($('sqm').value) > 0)) err.push(['sqm','Enter the area in square meters.']);
+    if(mode==='small'){ [['d-l','length'],['d-w','width'],['d-h','height'],['d-n','number of pieces']].forEach(([id,n])=>{ if($(id).value!=='' && !(+$(id).value>0)) err.push([id,'Enter a '+n+' above zero.']); }); }
+    else if(!(parseFloat($('sqm').value) > 0)) err.push(['sqm','Enter the area in square meters.']);
     return err;
   }
   $('to-step-2').onclick = ()=>{
     const err = step1Errors();
     if(err.length){ UI.toast(err[0][1],'warn'); $(err[0][0]).focus(); return; }
+    if(mode==='small'){
+      const t = Estimator.detectSmall($('prompt').value);
+      if(!document.querySelector('#sp-inc-s input:checked')){
+        const inc = (spec && spec.small && spec.includes) || Estimator.INCLUDE_DEFAULTS[t];
+        document.querySelectorAll('#sp-inc-s input').forEach(c=>c.checked = inc.includes(c.value));
+      }
+      $('s2-title').textContent = 'Add a sketch and what to include';
+      $('s2-sub').textContent = 'For: “'+$('prompt').value.trim()+'” · '+sizeText(dims())+' · '+BUD[budget]+'. A sketch is optional for small projects.';
+      $('bp-l').textContent = 'Sketch, photo or cut list (optional)';
+      $('up-s').textContent = bp ? $('up-s').textContent : 'Optional';
+      goStep(2); checkStep2(); return;
+    }
+    $('s2-title').textContent = 'Upload your plan and site details';
+    $('bp-l').textContent = 'Floor plan or blueprint';
+    if(!bp) $('up-s').textContent = 'Required';
     // pre-select the scope this kind of project usually needs (only the first time)
     const t = Estimator.detectType($('prompt').value, {});
     if(!document.querySelector('#sp-inc input:checked')){
@@ -423,7 +511,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
   let bp = spec && spec.blueprintName ? {name:spec.blueprintName, size:spec.blueprintSize||0, preview:null} : null;
   function showFile(){
     const up=$('up'); up.classList.toggle('has', !!bp); up.classList.remove('err'); $('e-bp').textContent='';
-    if(!bp){ $('up-t').textContent='Click to upload or drag your plan here'; $('up-s').textContent='Required'; $('up-prev').hidden=true; return; }
+    if(!bp){ $('up-t').textContent='Click to upload or drag your plan here'; $('up-s').textContent=mode==='small'?'Optional':'Required'; $('up-prev').hidden=true; return; }
     $('up-t').textContent = bp.name; $('up-s').textContent = (bp.size?(bp.size/1048576).toFixed(2)+' MB · ':'')+'click to replace';
     if(bp.preview){ $('up-prev').src=bp.preview; $('up-prev').hidden=false; } else $('up-prev').hidden=true;
   }
@@ -443,6 +531,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
   const REQ = [['sp-ctype','Construction type'],['sp-room','Room or area'],['sp-floor','Floor level'],['sp-access','Truck access'],['sp-soil','Soil condition'],['sp-city','City or municipality']];
   function missingList(){
     const m = [];
+    if(mode==='small'){ if(!document.querySelector('#sp-inc-s input:checked')) m.push(['sp-inc-s','At least one item the list should cover']); return m; }
     if(!bp) m.push(['up','Floor plan or blueprint']);
     REQ.forEach(([id,l])=>{ if(!$(id).value.trim()) m.push([id,l]); });
     if(!document.querySelector('#sp-inc input:checked')) m.push(['sp-inc','At least one item the list should cover']);
@@ -453,15 +542,21 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
     const m = missingList();
     $('generate').disabled = m.length>0;
     $('missing').innerHTML = m.length ? `<b>Still needed before we can count your materials</b>${m.map(x=>esc(x[1])).join(' · ')}` : '';
-    if(triedGenerate){ ['up',...REQ.map(r=>r[0]),'sp-inc'].forEach(id=>$(id).classList.toggle('err', m.some(x=>x[0]===id))); }
+    if(triedGenerate){ ['up',...REQ.map(r=>r[0]),'sp-inc','sp-inc-s'].forEach(id=>$(id).classList.toggle('err', m.some(x=>x[0]===id))); }
     return m;
   }
   REQ.forEach(([id])=>$(id).addEventListener(id==='sp-city'?'input':'change', checkStep2));
-  $('sp-inc').addEventListener('change', checkStep2);
+  $('sp-inc').addEventListener('change', checkStep2); $('sp-inc-s').addEventListener('change', checkStep2);
   // the disabled button still explains itself when tapped
   $('missing').parentElement.addEventListener('click', e=>{ if(e.target.closest('#generate') && $('generate').disabled){ triedGenerate=true; const m=checkStep2(); if(m.length) $(m[0][0]).scrollIntoView({behavior:'smooth',block:'center'}); } }, true);
 
   function collectSpec(){
+    if(mode==='small'){
+      spec = { small:true, dims:dims(), hasBlueprint:!!bp, blueprintName:bp?bp.name:'', blueprintSize:bp?bp.size:0, notes:$('sp-notes').value.trim(),
+        includes:[...document.querySelectorAll('#sp-inc-s input:checked')].map(c=>c.value) };
+      try{ sessionStorage.setItem('vh_spec', JSON.stringify(spec)); }catch(e){}
+      return;
+    }
     spec = { hasBlueprint:true, blueprintName:bp.name, blueprintSize:bp.size, constructionType:$('sp-ctype').value, roomType:$('sp-room').value, projectName:$('sp-name').value.trim(),
       floorLevel:$('sp-floor').value, siteAccess:$('sp-access').value, soilCondition:$('sp-soil').value, city:$('sp-city').value.trim(),
       tileFloor:$('sp-tile').value, fixtureGrade:$('sp-fix').value, notes:$('sp-notes').value.trim(),
@@ -470,6 +565,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
   }
   function restoreSpec(){
     if(!spec) return;
+    if(spec.small){ if(spec.notes) $('sp-notes').value=spec.notes; showFile(); return; }
     const set=(id,v)=>{ if(v) $(id).value=v; };
     set('sp-ctype',spec.constructionType); set('sp-room',spec.roomType); set('sp-name',spec.projectName); set('sp-floor',spec.floorLevel);
     set('sp-access',spec.siteAccess); set('sp-soil',spec.soilCondition); set('sp-city',spec.city); set('sp-tile',spec.tileFloor); set('sp-fix',spec.fixtureGrade); set('sp-notes',spec.notes);
@@ -482,12 +578,12 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
     if(step1Errors().length){ goStep(1); return; }
     if(missingList().length){ triedGenerate=true; checkStep2(); return; }
     collectSpec();
-    const prompt = $('prompt').value.trim(), sqm = parseFloat($('sqm').value);
+    const prompt = $('prompt').value.trim(), sqm = mode==='small' ? 0 : parseFloat($('sqm').value);
     lastPrompt = prompt;
     $('ws-2').className='done'; $('ws-3').className='on';
     $('input').style.display='none'; $('loading').style.display='flex'; window.scrollTo(0,0);
-    const t = Estimator.TYPES[Estimator.detectType(prompt, spec)];
-    const steps = ['Reading your project description', 'Attaching plan “'+spec.blueprintName+'” for staff review', 'Applying site details: '+spec.floorLevel.toLowerCase()+', '+spec.siteAccess.toLowerCase(), 'Matching items to Vreymar shelf prices', 'Calculating quantities for '+sqm+' sqm', 'Compiling your '+t.title.toLowerCase()+' list'];
+    const t = Estimator.TYPES[mode==='small' ? Estimator.detectSmall(prompt) : Estimator.detectType(prompt, spec)];
+    const steps = mode==='small' ? ['Reading your project description', spec.hasBlueprint ? 'Attaching “'+spec.blueprintName+'” for staff review' : 'Working from your measurements', 'Working out board and lumber for '+sizeText(spec.dims), 'Matching items to Vreymar shelf prices', 'Compiling your '+t.title.toLowerCase()+' list'] : ['Reading your project description', 'Attaching plan “'+spec.blueprintName+'” for staff review', 'Applying site details: '+spec.floorLevel.toLowerCase()+', '+spec.siteAccess.toLowerCase(), 'Matching items to Vreymar shelf prices', 'Calculating quantities for '+sqm+' sqm', 'Compiling your '+t.title.toLowerCase()+' list'];
     const box = $('ld-steps'); box.innerHTML=''; $('ld-fill').style.width='0';
     steps.forEach((s,i)=>setTimeout(()=>{
       if(box.lastElementChild){ box.lastElementChild.classList.add('done'); box.lastElementChild.querySelector('i').textContent='✓'; }
@@ -496,7 +592,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
     }, i*420+150));
     setTimeout(()=>{
       result = Estimator.generate({prompt, sqm, budget, spec});
-      try{ sessionStorage.setItem('vh_last_estimate', JSON.stringify({prompt, sqm, budget, blueprint:spec.blueprintName, title:result.title})); }catch(e){}
+      try{ sessionStorage.setItem('vh_last_estimate', JSON.stringify({prompt, sqm, small:result.small, dims:result.dims, budget, blueprint:spec.blueprintName, title:result.title})); }catch(e){}
       showResults();
     }, steps.length*420+500);
   }
@@ -512,8 +608,9 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
   function showResults(){
     $('loading').style.display='none'; $('results').style.display='block'; window.scrollTo(0,0);
     $('r-title').textContent = (spec&&spec.projectName ? spec.projectName+', ' : '') + result.title;
-    $('r-area').textContent = result.sqm+' sqm'; $('r-budget').textContent = BUD[result.budget];
-    $('r-plan').textContent = 'Plan: '+spec.blueprintName; $('r-site').textContent = spec.floorLevel+' · '+spec.city;
+    $('crumb-back').textContent = result.small ? '← Change sketch or options' : '← Change plan or site details';
+    $('r-area').textContent = result.small ? sizeText(result.dims) : result.sqm+' sqm'; $('r-budget').textContent = BUD[result.budget];
+    $('r-plan').textContent = spec.hasBlueprint ? 'Plan: '+spec.blueprintName : 'No sketch attached'; $('r-site').textContent = result.small ? 'Small project' : spec.floorLevel+' · '+spec.city;
     $('r-prompt').textContent = lastPrompt ? '“'+lastPrompt+'”' : '';
     $('notes').innerHTML = result.notes.length ? `<div class="notes"><b>Notes</b><ul>${result.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul></div>` : '';
     drawSections(); drawTotals();
@@ -541,9 +638,10 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
     $('s-lab').textContent = pesoShort(result.labor); $('s-labpct').textContent = Math.round(result.laborPct*100)+'% of materials';
     $('s-con').textContent = pesoShort(result.contingency); $('s-tot').textContent = pesoShort(result.grand);
     $('p-cats').innerHTML = result.categories.map(c=>`<div class="pr"><span>${esc(c.label)}</span><b>${pesoShort(c.total)}</b></div>`).join('');
-    $('p-mat').textContent = peso(result.materials); $('p-lab-l').textContent='Labor (est. '+Math.round(result.laborPct*100)+'%)'; $('p-lab').textContent = peso(result.labor);
+    $('p-mat').textContent = peso(result.materials); $('p-lab-l').textContent = result.laborPct ? 'Labor (est. '+Math.round(result.laborPct*100)+'%)' : 'Labor'; $('p-lab').textContent = result.laborPct ? peso(result.labor) : 'Not included';
+    $('s-labpct').textContent = result.laborPct ? Math.round(result.laborPct*100)+'% of materials' : 'not included, DIY';
     $('p-con').textContent = peso(result.contingency); $('p-tot').textContent = pesoShort(result.grand);
-    $('f-proj').textContent = result.title+', '+result.sqm+' sqm · '+BUD[result.budget];
+    $('f-proj').textContent = result.title+', '+(result.small ? sizeText(result.dims) : result.sqm+' sqm')+' · '+BUD[result.budget];
     $('f-tot').textContent = pesoShort(result.grand);
     result.categories.forEach((c,ci)=>{ const el=$('ct-'+ci); if(el) el.textContent=pesoShort(c.total); });
   }

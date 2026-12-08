@@ -22,7 +22,29 @@
 .rep-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
 .rep-head h2{font-family:var(--font-head);font-size:26px;font-weight:600;color:var(--primary)}
 @media (max-width:1000px){.grid2{grid-template-columns:1fr}}
-@media print{.card{break-inside:avoid;box-shadow:none}.grid2{grid-template-columns:1fr 1fr}}
+/* ── PRINT: an Excel-style sheet, not the web page ──────────────────────────────
+   On screen it's hidden. When printing, only this sheet shows: plain gridded tables like a spreadsheet,
+   black on white, landscape A4, rows never cut across a page. */
+#print-sheet{display:none}
+@page{size:A4 landscape;margin:10mm}
+@media print{
+  #sidebar,#topbar,#main,.toast-wrap,.modal-overlay{display:none!important}
+  html,body{background:#fff!important;color:#000!important;margin:0!important}
+  #print-sheet{display:block;font-family:Calibri,Arial,Helvetica,sans-serif;font-size:10.5pt;color:#000}
+}
+#print-sheet .ps-title{font-size:15pt;font-weight:700;margin:0 0 2pt}
+#print-sheet .ps-meta{font-size:9.5pt;margin:0 0 10pt}
+#print-sheet h3{font-size:11.5pt;font-weight:700;margin:14pt 0 4pt;break-after:avoid}
+#print-sheet table{border-collapse:collapse;width:100%;margin-bottom:4pt;font-variant-numeric:tabular-nums}
+#print-sheet th,#print-sheet td{border:0.75pt solid #9e9e9e;padding:2.5pt 6pt;text-align:center;vertical-align:top;background:#fff;color:#000;white-space:normal;font-size:10pt}
+#print-sheet th{background:#e7e6e6;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#print-sheet td.n{text-align:right;white-space:nowrap}
+#print-sheet td.t{text-align:left}
+#print-sheet tr.tot td{font-weight:700;background:#f2f2f2;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#print-sheet tr{break-inside:avoid}
+#print-sheet thead{display:table-header-group}
+#print-sheet .ps-two{display:grid;grid-template-columns:1fr 1fr;gap:0 14pt}
+#print-sheet .ps-foot{font-size:8.5pt;margin-top:12pt;color:#000}
 </style>
 </head>
 <body>
@@ -49,9 +71,11 @@
   <div class="card" style="margin-bottom:16px"><div class="card-head"><span class="card-title">Recent activity</span><span class="muted" style="font-size:13px">Latest sales across the counter and online</span></div>
     <div class="tbl-wrap"><table><thead><tr><th>Ref</th><th>When</th><th>Channel</th><th>Customer</th><th>Items</th><th>Payment</th><th class="r">Total</th></tr></thead><tbody id="recent"></tbody></table></div></div>
   <div class="card" style="margin-bottom:16px"><div class="card-head"><span class="card-title">Restocking report: items at or below reorder level</span><button class="btn btn-ghost btn-sm no-print" id="csv-stock">CSV</button></div>
-    <div class="tbl-wrap"><table><thead><tr><th>SKU</th><th>Product</th><th>Category</th><th class="r">On hand</th><th class="r">Reorder level</th><th class="r">Sold in period</th><th class="r">Suggested order</th><th class="r">Est. cost</th></tr></thead><tbody id="restock"></tbody></table></div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>SKU</th><th>Product</th><th>Category</th><th>On hand</th><th>Reorder level</th><th>Sold in period</th><th>Suggested order</th><th class="r">Est. cost</th></tr></thead><tbody id="restock"></tbody></table></div></div>
   <div class="card"><div class="card-head"><span class="card-title">Slow movers: no sales in period</span></div><div class="card-body" id="slow"></div></div>
 </main>
+<!-- filled by render(); only visible when printing -->
+<div id="print-sheet" aria-hidden="true"></div>
 <script src="../assets/js/store.js"></script>
 <script src="../assets/js/art.js"></script>
 <script src="../assets/js/admin.js"></script>
@@ -104,7 +128,7 @@
 
     // products & categories
     const pm={}, cm={}, sold={};
-    sales.forEach(s=>s.items.forEach(i=>{ const line=i.price*i.qty; pm[i.id]=pm[i.id]||{l:i.name,v:0}; pm[i.id].v+=line; sold[i.id]=(sold[i.id]||0)+i.qty;
+    sales.forEach(s=>s.items.forEach(i=>{ const line=i.price*i.qty; pm[i.id]=pm[i.id]||{l:i.name,v:0,u:0,sku:i.sku||''}; pm[i.id].v+=line; pm[i.id].u+=i.qty; sold[i.id]=(sold[i.id]||0)+i.qty;
       const p=Catalog.product(i.id); const c=p?Catalog.category(p.catId):{name:'Other',color:'gray'}; cm[c.name]=cm[c.name]||{l:c.name,v:0}; cm[c.name].v+=line; }));
     bars($('top'), Object.values(pm).sort((a,b)=>b.v-a.v).slice(0,8));
     bars($('bycat'), Object.values(cm).sort((a,b)=>b.v-a.v));
@@ -117,8 +141,8 @@
     // restock
     const low = Catalog.products().filter(p=>p.stock<=p.threshold).sort((a,b)=>a.stock/Math.max(1,a.threshold)-b.stock/Math.max(1,b.threshold));
     const sugg = p => Math.max(p.threshold*2 - p.stock, Math.ceil((sold[p.id]||0)/days*14) - p.stock, 1);
-    $('restock').innerHTML = low.length ? low.map(p=>`<tr><td><code>${esc(p.sku)}</code></td><td><b>${esc(p.name)}</b></td><td class="muted">${esc(Catalog.category(p.catId).name)}</td><td class="r"><span class="badge ${p.stock===0?'b-red':'b-yellow'}">${p.stock} ${esc(p.unit)}</span></td><td class="r">${p.threshold}</td><td class="r">${sold[p.id]||0}</td><td class="r"><b>${sugg(p)}</b></td><td class="r">${peso(sugg(p)*p.cost)}</td></tr>`).join('')+
-      `<tr><td colspan="7" class="r"><b>Total estimated purchase cost</b></td><td class="r"><b>${peso(low.reduce((a,p)=>a+sugg(p)*p.cost,0))}</b></td></tr>` : '<tr><td colspan="8" class="empty">✅ Nothing to reorder.</td></tr>';
+    $('restock').innerHTML = low.length ? low.map(p=>`<tr><td><code>${esc(p.sku)}</code></td><td><b>${esc(p.name)}</b></td><td class="muted">${esc(Catalog.category(p.catId).name)}</td><td><span class="badge ${p.stock===0?'b-red':'b-yellow'}">${p.stock} ${esc(p.unit)}</span></td><td>${p.threshold}</td><td>${sold[p.id]||0}</td><td><b>${sugg(p)}</b></td><td class="r">${peso(sugg(p)*p.cost)}</td></tr>`).join('')+
+      `<tr><td colspan="7" class="r"><b>Total estimated purchase cost</b></td><td class="r"><b>${peso(low.reduce((a,p)=>a+sugg(p)*p.cost,0))}</b></td></tr>` : '<tr><td colspan="8" class="empty">Nothing to reorder.</td></tr>';
     $('csv-stock').onclick = ()=>downloadCSV('vreymar-restock-'+new Date().toISOString().slice(0,10)+'.csv',[['SKU','Product','On hand','Reorder level','Sold in period','Suggested order','Unit cost','Est. cost'],...low.map(p=>[p.sku,p.name,p.stock,p.threshold,sold[p.id]||0,sugg(p),p.cost,(sugg(p)*p.cost).toFixed(2)])]);
 
     $('recent').innerHTML = sales.slice(0,8).map(s=>`<tr><td><code>${esc(s.ref)}</code></td><td class="muted" style="white-space:nowrap">${fmtDateTime(s.at)}</td><td>${s.channel}</td><td>${esc(s.customer)}</td><td>${s.items.reduce((a,i)=>a+i.qty,0)} units</td><td>${PAY_LABEL[s.pay]||esc(s.pay)}</td><td class="r"><b>${peso(s.total)}</b></td></tr>`).join('') || '<tr><td colspan="7" class="empty">No sales in this period.</td></tr>';
@@ -126,9 +150,55 @@
     $('slow').innerHTML = slow.length ? `<div class="muted" style="font-size:12.5px;margin-bottom:10px">${slow.length} products with stock on hand worth ${peso(slow.reduce((a,p)=>a+p.cost*p.stock,0))} at cost had no sales. Consider promotions or lower reorder levels.</div>`+
       slow.slice(0,12).map(p=>`<span class="badge b-gray" style="margin:0 6px 6px 0;text-transform:none;font-size:12px">${esc(p.name)} · ${p.stock} ${esc(p.unit)}</span>`).join('') : '<div class="empty">Every stocked product sold at least once. </div>';
 
+    printSheet({ days, from, sales, rev, net, units, cogs, pts, pm, cm, pay, chn, low, sugg, sold, slow });
     $('csv').onclick = ()=>{ downloadCSV('vreymar-sales-'+new Date().toISOString().slice(0,10)+'.csv',[['Ref','Date','Channel','Customer','Items','Net','Total','Payment'],...sales.map(s=>[s.ref,fmtDateTime(s.at),s.channel,s.customer,s.items.map(i=>i.qty+'x '+i.name).join('; '),s.subtotal.toFixed(2),s.total.toFixed(2),PAY_LABEL[s.pay]||s.pay])]); Admin.toast('Exported '+sales.length+' sales.','success'); };
   }
   $('range').onchange = render; $('channel').onchange = render;
+
+  /* the Excel-style sheet that Print shows: same numbers as the screen, one gridded table per section */
+  function printSheet(d){
+    const VAT = VH.RULES.VAT, ch = $('channel').value;
+    const chLabel = ch ? (ch==='In-store'?'In-store (POS)':'Online orders') : 'All channels';
+    const pct = (v,t) => t ? (v/t*100).toFixed(1)+'%' : '0.0%';
+    const table = (head, rows, opts={}) => `<table><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${
+      rows.length ? rows.map(r=>`<tr${r.tot?' class="tot"':''}>${(r.cells||r).map((c,i)=>`<td class="${(opts.num||[]).includes(i)?'n':(opts.left||[]).includes(i)?'t':''}">${c}</td>`).join('')}</tr>`).join('')
+        : `<tr><td colspan="${head.length}">No data for this period.</td></tr>`}</tbody></table>`;
+    const prods = Object.values(d.pm).sort((a,b)=>b.v-a.v), prodTot = prods.reduce((a,p)=>a+p.v,0);
+    const cats = Object.values(d.cm).sort((a,b)=>b.v-a.v), catTot = cats.reduce((a,c)=>a+c.v,0);
+    const pays = Object.entries(d.pay).sort((a,b)=>b[1]-a[1]), payTot = pays.reduce((a,p)=>a+p[1],0);
+    const chans = Object.entries(d.chn), chTot = chans.reduce((a,c)=>a+c[1],0);
+    const restockTot = d.low.reduce((a,p)=>a+d.sugg(p)*p.cost,0);
+    $('print-sheet').innerHTML = `
+      <p class="ps-title">Vreymar Hardware: Sales &amp; Inventory Report</p>
+      <p class="ps-meta">Period: ${fmtDate(d.from)} – ${fmtDate(new Date())} (${d.days} days) · Channel: ${chLabel} · Printed ${fmtDateTime(new Date())} by ${esc(VH.Auth.fullName(user))}</p>
+      <h3>Summary</h3>
+      ${table(['Measure','Value'], [
+        ['Gross revenue (incl. VAT and delivery)', peso(d.rev)], ['Transactions', d.sales.length], ['Average sale', peso(d.sales.length?d.rev/d.sales.length:0)],
+        ['Units sold', d.units.toLocaleString()], ['Net sales (before VAT)', peso(d.net)], ['Estimated cost of goods sold', peso(d.cogs)],
+        ['Estimated gross profit', peso(d.net-d.cogs)], ['Gross margin on net sales', pct(d.net-d.cogs, d.net)], ['VAT collected ('+Math.round(VAT*100)+'%)', peso(d.net*VAT)]
+      ], { num:[1], left:[0] })}
+      <div class="ps-two">
+        <div><h3>Daily revenue</h3>${table(['Date','Revenue'], [...d.pts.map(p=>[fmtDate(p.d), peso(p.v)]), { tot:true, cells:['Total', peso(d.pts.reduce((a,p)=>a+p.v,0))] }], { num:[1] })}</div>
+        <div>
+          <h3>Revenue by category</h3>${table(['Category','Revenue','Share'], cats.map(c=>[esc(c.l), peso(c.v), pct(c.v,catTot)]), { num:[1] })}
+          <h3>Payment methods</h3>${table(['Method','Revenue','Share'], pays.map(([l,v])=>[esc(l), peso(v), pct(v,payTot)]), { num:[1] })}
+          <h3>Sales channel</h3>${table(['Channel','Revenue','Share'], chans.map(([l,v])=>[esc(l), peso(v), pct(v,chTot)]), { num:[1] })}
+        </div>
+      </div>
+      <h3>Products sold</h3>
+      ${table(['Rank','SKU','Product','Units sold','Revenue','Share'], prods.map((p,i)=>[i+1, esc(p.sku), esc(p.l), p.u, peso(p.v), pct(p.v,prodTot)]), { num:[4], left:[2] })}
+      <h3>Sales in this period</h3>
+      ${table(['Ref','Date and time','Channel','Customer','Units','Payment','Total'], [...d.sales.map(s=>[esc(s.ref), fmtDateTime(s.at), s.channel, esc(s.customer), s.items.reduce((a,i)=>a+i.qty,0), PAY_LABEL[s.pay]||esc(s.pay), peso(s.total)]),
+        ...(d.sales.length ? [{ tot:true, cells:['Total','','','', d.units, '', peso(d.rev)] }] : [])], { num:[6] })}
+      <h3>Restocking: items at or below reorder level</h3>
+      ${table(['SKU','Product','Category','On hand','Reorder level','Sold in period','Suggested order','Unit cost','Est. cost'],
+        [...d.low.map(p=>[esc(p.sku), esc(p.name), esc(Catalog.category(p.catId).name), p.stock+' '+esc(p.unit), p.threshold, d.sold[p.id]||0, d.sugg(p), peso(p.cost), peso(d.sugg(p)*p.cost)]),
+         ...(d.low.length ? [{ tot:true, cells:['Total','','','','','','','', peso(restockTot)] }] : [])], { num:[7,8], left:[1] })}
+      <h3>Slow movers: no sales in this period</h3>
+      ${table(['SKU','Product','Category','On hand','Unit cost','Stock value at cost'], d.slow.map(p=>[esc(p.sku), esc(p.name), esc(Catalog.category(p.catId).name), p.stock+' '+esc(p.unit), peso(p.cost), peso(p.cost*p.stock)]), { num:[4,5], left:[1] })}
+      <p class="ps-foot">Gross profit uses each product's current cost price. Money is in Philippine pesos (₱).</p>`;
+  }
+
   render();
 })();
 </script>

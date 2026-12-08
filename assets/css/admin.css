@@ -128,7 +128,9 @@ h1,h2,.card-title,.modal-title{text-wrap:balance;letter-spacing:-.02em}
 .icon-btn.del:hover{background:var(--danger-tint);color:var(--danger);border-color:transparent}
 
 /* ── STATS: 18px tiles ── */
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:20px}
+/* stat cards share each row evenly; a leftover card widens instead of sitting alone */
+.stats{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+.stats > .stat{flex:1 1 180px;min-width:0}
 .stat{background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px 18px;position:relative;overflow:hidden}
 .stat-l{font-size:13px;font-weight:500;color:var(--ink-2)}
 .stat-v{font-size:28px;font-weight:600;letter-spacing:-.045em;color:var(--ink);line-height:1.1;margin-top:8px;font-variant-numeric:tabular-nums}
@@ -146,15 +148,21 @@ h1,h2,.card-title,.modal-title{text-wrap:balance;letter-spacing:-.02em}
 .tbl-wrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 thead tr{background:transparent}
-th{padding:10px 14px;text-align:left;font-size:12px;font-weight:500;color:var(--muted);white-space:nowrap;border-bottom:1px solid var(--line);background:var(--sunken)}
+th{padding:10px 14px;text-align:center;font-size:12px;font-weight:500;color:var(--muted);white-space:nowrap;border-bottom:1px solid var(--line);background:var(--sunken)}
 th.sort{cursor:pointer;user-select:none}
 th.sort:hover{color:var(--ink)}
 th.asc::after{content:' ↑';color:var(--accent-dark)}th.desc::after{content:' ↓';color:var(--accent-dark)}
-td{padding:11px 14px;font-size:14px;border-top:1px solid var(--line);vertical-align:middle}
+td{padding:11px 14px;font-size:14px;text-align:center;border-top:1px solid var(--line);vertical-align:middle}
 tbody tr:first-child td{border-top:0}
 tbody tr{transition:background-color .12s}
 tbody tr:hover td{background:var(--sunken)}
-.r{text-align:right}
+/* tables: everything centered, money right-aligned so the pesos line up; the money column's heading stays centered */
+td.r{text-align:right;white-space:nowrap}
+th.r{text-align:center}
+td > div[style*="display:flex"]{justify-content:center}
+/* a column that reads better from the left edge (e.g. people in Manage Users) */
+th.l,td.l{text-align:left}
+td.l > div[style*="display:flex"]{justify-content:flex-start}
 code{font-family:var(--font-body)!important;font-size:13px;font-weight:500;color:var(--ink);background:var(--sunken);padding:2px 8px;border-radius:var(--r-xs);white-space:nowrap;font-variant-numeric:tabular-nums}
 .muted{color:var(--muted)}
 .badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:var(--r-pill);font-size:12px;font-weight:500;white-space:nowrap}
@@ -167,6 +175,8 @@ code{font-family:var(--font-body)!important;font-size:13px;font-weight:500;color
 .search{position:relative;flex:1;min-width:200px}
 .search input{padding-left:38px}
 .search span{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none;display:flex}
+/* every search box gets the same magnifier, drawn from currentColor */
+.search span:empty{width:16px;height:16px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center/contain no-repeat}
 .input,.select,.textarea{width:100%;min-height:40px;padding:8px 13px;border:1px solid var(--line);border-radius:var(--r-md);font-size:14px;color:var(--ink);background:var(--paper);outline:none;transition:border-color .15s,box-shadow .15s}
 .input::placeholder,.textarea::placeholder{color:var(--muted)}
 .input:hover,.select:hover,.textarea:hover{border-color:var(--line-2)}

@@ -19,7 +19,7 @@
     <button class="btn btn-primary" id="add">Create staff account</button>
   </div>
   <div class="card"><div class="tbl-wrap"><table>
-    <thead><tr><th>User</th><th>Username</th><th>Role</th><th>Contact</th><th>Orders</th><th>Joined</th><th style="width:150px">Actions</th></tr></thead>
+    <thead><tr><th class="l">User</th><th>Username</th><th>Role</th><th>Contact</th><th>Orders</th><th>Joined</th><th style="width:150px">Actions</th></tr></thead>
     <tbody id="tbody"></tbody></table></div></div>
   <div class="card" style="margin-top:16px"><div class="card-head"><span class="card-title">Role permissions</span></div><div class="tbl-wrap"><table>
     <thead><tr><th>Module</th><th>Admin</th><th>Cashier</th><th>Inventory Staff</th><th>Customer</th></tr></thead><tbody id="perm"></tbody></table></div></div>
@@ -60,7 +60,7 @@
     const q=$('q').value.trim().toLowerCase(), r=$('f-role').value;
     const l = us.filter(u=>(!r||u.role===r)&&(!q||[u.first,u.last,u.email,u.username].join(' ').toLowerCase().includes(q)));
     $('tbody').innerHTML = l.length ? l.map(u=>`<tr>
-      <td><div style="display:flex;align-items:center;gap:10px"><div class="avatar" style="width:32px;height:32px;font-size:12px">${esc(Auth.initials(u))}</div><div><b>${esc(Auth.fullName(u))}</b>${u.id===user.id?' <span class="badge b-yellow">You</span>':''}<div class="muted" style="font-size:12px">${esc(u.email)}</div></div></div></td>
+      <td class="l"><div style="display:flex;align-items:center;gap:10px"><div class="avatar" style="width:32px;height:32px;font-size:12px">${esc(Auth.initials(u))}</div><div><b>${esc(Auth.fullName(u))}</b>${u.id===user.id?' <span class="badge b-yellow">You</span>':''}<div class="muted" style="font-size:12px">${esc(u.email)}</div></div></div></td>
       <td><code>${esc(u.username)}</code></td><td><span class="badge ${RB[u.role]}">${ROLES[u.role]}</span></td>
       <td class="muted">${esc(u.contact||'-')}</td>
       <td>${u.role==='CUSTOMER'?Orders.byUser(u.id).length:'-'}</td><td class="muted" style="font-size:12.5px">${fmtDate(u.createdAt)}</td>

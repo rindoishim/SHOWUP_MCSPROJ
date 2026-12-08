@@ -33,12 +33,33 @@
 .tile:active{transform:scale(.98)}
 .tile:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
 .tile.inc{border-color:var(--accent-2);box-shadow:0 0 0 1px var(--accent-2)}
+/* picture: the drawn placeholder (or a real photo) on the material's tile colour.
+   Tile corner 12, picture inset 6 from the edge, so its corner is 6. */
+.t-img{position:relative;display:flex;align-items:center;justify-content:center;height:84px;margin:-6px -7px 8px;border-radius:var(--r-xs);background:var(--tile);overflow:hidden;isolation:isolate}
+.t-img .art{width:64px;height:64px;transition:transform .3s var(--ease)}
+.t-img img{position:absolute;inset:6%;width:88%;height:88%;object-fit:contain;mix-blend-mode:multiply}
+.t-img:has(img) .art{display:none}
+html .t-img:has(img){background:#fff;box-shadow:inset 0 0 0 1px var(--line)}
+html .t-img img{mix-blend-mode:normal}
+.tile:hover .t-img .art{transform:scale(1.06)}
+.tile:disabled .t-img{filter:grayscale(1)}
 .t-cat{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--muted);margin-bottom:2px}
 .t-cat i{width:10px;height:10px;border-radius:3px;background:var(--tile);box-shadow:inset 0 0 0 1px var(--line)}
 .t-name{font-size:14px;font-weight:500;line-height:1.3;color:var(--ink)}
 .t-sku{font-size:12px;color:var(--muted)}
 .t-price{font-size:19px;font-weight:600;letter-spacing:-.035em;color:var(--ink);margin-top:auto;padding-top:8px;font-variant-numeric:tabular-nums}
 .t-stock{font-size:12px;color:var(--muted)}
+/* the count going down while the item is in the sale */
+.t-stock.down{color:var(--ink-2);font-variant-numeric:tabular-nums}
+.t-stock.down s{color:var(--muted)}
+.t-stock.down b{font-weight:600;color:var(--ink)}
+.t-stock.down.low,.t-stock.down.low b{color:var(--warn)}
+.ci-stk{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ci-stk b{font-weight:600;color:var(--ink-2)}
+.ci-stk.low,.ci-stk.low b{color:var(--warn)}
+/* after a sale, the new lower counts pulse once */
+@keyframes stkDown{0%{background:var(--accent-tint);box-shadow:0 0 0 3px var(--accent-tint)}100%{background:transparent;box-shadow:0 0 0 3px transparent}}
+.t-stock.just-down{border-radius:4px;animation:stkDown 1.6s ease-out}
 .t-badge{position:absolute;top:10px;right:10px;font-size:11px;font-weight:500;height:20px;padding:0 8px;border-radius:var(--r-pill);display:flex;align-items:center;color:#fff}
 .tile-wrap{display:flex;flex-direction:column}
 .tile-wrap .tile{flex:1}
@@ -115,19 +136,21 @@
 .process:disabled{background:var(--hover-2);color:var(--muted);cursor:not-allowed;transform:none}
 .tx{flex-direction:column;padding:16px 20px 20px;overflow-y:auto}
 /* receipt: printed paper, kept light in both themes */
-.rcpt{font-size:13px;color:oklch(22% .012 255);background:#fff;border-radius:var(--r-md);padding:16px}
-.rc-h{text-align:center;padding-bottom:12px;border-bottom:1px dashed oklch(22% .02 255 / .25);margin-bottom:10px}
-.rc-h h2{font-size:20px;font-weight:600;letter-spacing:-.02em}
-.rc-h p{font-size:12px;color:oklch(48.5% .012 255);line-height:1.6}
-.rc-meta{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-size:12px;margin-bottom:10px}
-.rc-meta span{color:oklch(48.5% .012 255)}
-.rc-i{display:flex;justify-content:space-between;gap:8px;padding:4px 0;font-variant-numeric:tabular-nums}
-.rc-i small{display:block;color:oklch(48.5% .012 255);font-size:11px}
-.rc-t{border-top:1px dashed oklch(22% .02 255 / .25);margin-top:8px;padding-top:8px}
-.rc-t div{display:flex;justify-content:space-between;padding:2px 0;font-variant-numeric:tabular-nums}
-.rc-grand{background:oklch(22% .012 255);color:#fff;border-radius:var(--r-sm);padding:10px 12px;display:flex;justify-content:space-between;align-items:center;margin:8px 0}
-.rc-grand b{font-size:20px;font-weight:600;color:oklch(84% .165 86);font-variant-numeric:tabular-nums}
-.rc-f{text-align:center;font-size:11px;color:oklch(48.5% .012 255);border-top:1px dashed oklch(22% .02 255 / .25);padding-top:10px;margin-top:8px;line-height:1.6}
+/* receipt: a plain supermarket slip. Black on white in both themes, one receipt-printer face, no bold, dashed rules */
+.rcpt{font-family:'Courier New',Courier,monospace;font-size:13px;line-height:1.45;color:#000;background:#fff;border-radius:var(--r-xs);padding:18px 16px}
+.rcpt *{color:#000!important;font-weight:400!important;background:none!important;font-family:inherit!important}
+.rc-h{text-align:center;padding-bottom:10px;border-bottom:1px dashed #000;margin-bottom:10px}
+.rc-h h2{font-size:16px;letter-spacing:.08em}
+.rc-h p{font-size:12px}
+.rc-meta{display:grid;grid-template-columns:auto 1fr;gap:1px 12px;font-size:12px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px dashed #000}
+.rc-meta b{text-align:right}
+.rc-i{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+.rc-i small{display:block;font-size:12px}
+.rc-t{border-top:1px dashed #000;margin-top:8px;padding-top:8px}
+.rc-t div{display:flex;justify-content:space-between;padding:1px 0}
+.rc-grand{display:flex;justify-content:space-between;align-items:baseline;margin:8px 0;padding:6px 0;border-top:1px dashed #000;border-bottom:1px dashed #000;font-size:15px}
+.rc-grand b{font-size:15px}
+.rc-f{text-align:center;font-size:12px;border-top:1px dashed #000;padding-top:10px;margin-top:8px}
 @media print{body *{visibility:hidden}#print-area,#print-area *{visibility:visible}#print-area{position:fixed;inset:0;padding:20px;width:80mm}}
 @media (max-width:1100px){.cart{width:336px}}
 @media (max-width:760px){#main{height:auto;overflow:visible}.view.on{flex-direction:column;overflow:visible}.cart{width:auto;margin:0 12px 12px}.tiles-wrap{max-height:55vh;max-height:55dvh}}
@@ -144,7 +167,7 @@
     <div class="prods">
       <div class="filters">
         <div class="search"><span></span><input class="input" id="q" placeholder="Search name or scan/enter SKU, then press Enter…" autocomplete="off"/></div>
-        <select class="select auto" id="sort"><option value="name">Sort: Name</option><option value="price-asc">Price ↑</option><option value="price-desc">Price ↓</option><option value="stock">Stock ↑</option></select>
+        <select class="select auto" id="sort"><option value="name">Sort: Name</option><option value="price-asc">Price ↑ (low to high)</option><option value="price-desc">Price ↓ (high to low)</option><option value="stock">Stock ↑ (low to high)</option><option value="stock-desc">Stock ↓ (high to low)</option></select>
       </div>
       <div class="pills" id="pills"></div>
       <div class="tiles-wrap"><div class="tiles" id="tiles"></div></div>
@@ -208,6 +231,7 @@
 </div></div>
 
 <script src="../assets/js/store.js"></script>
+<script src="../assets/js/photos.js"></script>
 <script src="../assets/js/art.js"></script>
 <script src="../assets/js/admin.js"></script>
 <script>
@@ -230,8 +254,23 @@
   function list(){
     const q = $('q').value.trim().toLowerCase(); const s=$('sort').value;
     const l = Catalog.products().filter(p=>(!cat||p.catId===cat) && (!q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q)));
-    const so = {name:(a,b)=>a.name.localeCompare(b.name),'price-asc':(a,b)=>a.price-b.price,'price-desc':(a,b)=>b.price-a.price,stock:(a,b)=>a.stock-b.stock};
+    const so = {name:(a,b)=>a.name.localeCompare(b.name),'price-asc':(a,b)=>a.price-b.price,'price-desc':(a,b)=>b.price-a.price,stock:(a,b)=>a.stock-b.stock,'stock-desc':(a,b)=>b.stock-a.stock};
     return l.sort(so[s]);
+  }
+  /* product photo from the catalog or assets/js/photos.js; paths there are from the site root, so step up one folder */
+  function photo(p){
+    let src = p.img || (window.VH_PHOTOS && (VH_PHOTOS[p.sku] || VH_PHOTOS['cat-'+p.catId])) || '';
+    if(Array.isArray(src)) src = src[0] || '';
+    return src && !/^(https?:|data:|\/)/.test(src) ? '../'+src : src;
+  }
+  /* stock going down: "70 → 67 pcs after sale", flagged when the sale takes the item to its reorder level */
+  function stockDrop(p, qty, suffix){
+    const left = p.stock - qty, low = left <= p.threshold;
+    return `<span class="t-stock down${low?' low':''}" data-stk="${p.id}"><s>${p.stock}</s> → <b>${left}</b> ${esc(p.unit)} ${suffix}${low ? (left<=0 ? ' · will be out' : ' · will be low') : ''}</span>`;
+  }
+  function lineStock(p, qty){
+    const left = p.stock - qty, low = left <= p.threshold;
+    return `<div class="ci-stk${low?' low':''}" data-sk="${p.id}">Stock ${p.stock} → <b>${left}</b> ${esc(p.unit)}${low ? (left<=0 ? ' · will be out' : ' · will be low') : ''}</div>`;
   }
   function renderTiles(){
     $('tiles').innerHTML = list().map(p=>{
@@ -240,9 +279,10 @@
       return `<div class="tile-wrap${inc?' inc':''}">
         <button class="tile${inc?' inc':''}" data-id="${p.id}" ${st.key==='out'?'disabled':''} aria-label="Add one ${esc(p.name)}">
         ${st.key==='out'?'<span class="t-badge" style="background:var(--danger)">Out</span>':st.key==='low'?'<span class="t-badge" style="background:var(--warn)">Low</span>':''}
+        <span class="t-img" data-tile="${Admin.tileOf(c.id)}" aria-hidden="true">${photo(p)?`<img src="${esc(photo(p))}" alt="" loading="lazy" onerror="this.remove()"/>`:''}${Art.cat(c.id)}</span>
         <span class="t-cat"><i data-tile="${Admin.tileOf(c.id)}" aria-hidden="true"></i>${esc(c.name)}</span>
         <span class="t-name">${esc(p.name)}</span><span class="t-sku">${esc(p.sku)}</span>
-        <span class="t-price">${peso(p.price)}</span><span class="t-stock">${p.stock} ${esc(p.unit)} in stock</span></button>
+        <span class="t-price">${peso(p.price)}</span>${inc ? stockDrop(p, inc.qty, 'after sale') : `<span class="t-stock" data-stk="${p.id}">${p.stock} ${esc(p.unit)} in stock</span>`}</button>
         ${inc?`<div class="t-bar">
           <button type="button" class="t-minus${inc.qty===1?' last':''}" data-less="${p.id}" aria-label="${inc.qty===1?'Remove':'One less'} ${esc(p.name)}">${inc.qty===1?'Remove':'−'}</button>
           <span class="t-count" aria-live="polite">${inc.qty} in sale</span>
@@ -278,7 +318,7 @@
   }
   function renderCart(){
     const t = totals();
-    $('items').innerHTML = t.lines.length ? t.lines.map(l=>`<div class="ci"><div class="ci-i"><div class="ci-n" title="${esc(l.name)}">${esc(l.name)}</div><div class="ci-s">${peso(l.price)} / ${esc(l.unit)}</div></div>
+    $('items').innerHTML = t.lines.length ? t.lines.map(l=>`<div class="ci"><div class="ci-i"><div class="ci-n" title="${esc(l.name)}">${esc(l.name)}</div><div class="ci-s">${peso(l.price)} / ${esc(l.unit)}</div>${lineStock(l, l.qty)}</div>
       <div class="q"><button type="button" data-d="-1" data-id="${l.id}" aria-label="One less ${esc(l.name)}">−</button><input type="number" inputmode="numeric" min="1" max="${l.stock}" value="${l.qty}" data-set="${l.id}" aria-label="Quantity of ${esc(l.name)}"/><button type="button" data-d="1" data-id="${l.id}" aria-label="One more ${esc(l.name)}">+</button></div>
       <div class="ci-t" data-lt="${l.id}">${peso(l.line)}</div><button class="ci-x" data-rm="${l.id}" aria-label="Remove ${esc(l.name)}">Remove</button></div>`).join('')
       : '<div class="cart-empty">Tap a product or scan a SKU to start a sale.</div>';
@@ -312,6 +352,9 @@
     if(!it || !(v>0)) return;
     it.qty = Math.min(v, p.stock);
     const lt=$('items').querySelector(`[data-lt="${id}"]`); if(lt) lt.textContent = peso(p.price*it.qty);
+    // the stock-after-sale text follows the typed quantity, on the line and on the tile
+    const sk=$('items').querySelector(`[data-sk="${id}"]`); if(sk) sk.outerHTML = lineStock(p, it.qty);
+    const ts=$('tiles').querySelector(`[data-stk="${id}"]`); if(ts) ts.outerHTML = stockDrop(p, it.qty, 'after sale');
     renderSummary();
   };
   // leaving the box tidies the value (stock limit, empty or zero removes the line)
@@ -363,7 +406,8 @@
     pending = { t, tendered, ref };
     const units = t.lines.reduce((a,l)=>a+l.qty,0);
     $('cf-sub').textContent = `${$('cust').value.trim()||'Walk-in'} · ${t.lines.length} item${t.lines.length>1?'s':''}, ${units} unit${units>1?'s':''}`;
-    $('cf-lines').innerHTML = t.lines.map(l=>`<div class="cf-line"><div>${esc(l.name)}<small>${l.qty} × ${peso(l.price)}</small></div><b>${peso(l.line)}</b></div>`).join('');
+    $('cf-lines').innerHTML = t.lines.map(l=>{ const left=l.stock-l.qty, low=left<=l.threshold;
+      return `<div class="cf-line"><div>${esc(l.name)}<small>${l.qty} × ${peso(l.price)} · stock ${l.stock} → ${left} ${esc(l.unit)}${low?(left<=0?' (will be out)':' (will be low)'):''}</small></div><b>${peso(l.line)}</b></div>`; }).join('');
     $('cf-sum').innerHTML = `<div><span>Subtotal</span><span>${peso(t.sub)}</span></div>` +
       (t.disc ? `<div><span>Discount (${t.pct}%)</span><span>-${peso(t.disc)}</span></div>` : '') +
       `<div><span>VAT (12%)</span><span>${peso(t.vat)}</span></div>`;
@@ -379,7 +423,12 @@
     btn.classList.add('is-loading'); setTimeout(()=>{ btn.classList.remove('is-loading'); pending = null;
     const tx = Sales.record({ customer:$('cust').value.trim()||'Walk-in', items:t.lines.map(l=>({id:l.id,sku:l.sku,name:l.name,unit:l.unit,price:l.price,qty:l.qty,line:l.line})),
       subtotal:t.sub, discPct:t.pct, discount:t.disc, vat:t.vat, total:t.total, payMethod:pay, tendered, payRef:ref, cashier });
-    Admin.closeModal('cf-modal'); showReceipt(tx); reset(); todayChips(); Admin.toast('Sale recorded: '+tx.ref,'success'); }, 450);
+    Admin.closeModal('cf-modal'); showReceipt(tx); reset(); todayChips();
+    // the sale has lowered stock: say so, and pulse the new counts on the tiles that were sold
+    const lowNow = tx.items.map(i=>Catalog.product(i.id)).filter(p=>p && p.stock<=p.threshold);
+    Admin.toast('Sale recorded: '+tx.ref+'. Stock lowered for '+tx.items.length+' item'+(tx.items.length>1?'s':'')+(lowNow.length?'; '+lowNow.length+' now at or below reorder level.':'.'), lowNow.length?'warn':'success');
+    tx.items.forEach(i=>{ const s=$('tiles').querySelector(`[data-stk="${i.id}"]`); if(s){ s.classList.add('just-down'); s.title='Was '+(Catalog.product(i.id).stock+i.qty)+' before '+tx.ref; } });
+    }, 450);
   };
 
   function receiptHtml(tx){

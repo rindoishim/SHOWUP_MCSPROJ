@@ -253,6 +253,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--ink)}
 .p-img img,.shot{position:absolute;inset:8%;width:84%;height:84%;object-fit:contain;mix-blend-mode:multiply;transition:transform .5s var(--ease)}
 .p-img .art{width:56%;height:auto;transition:transform .5s var(--ease)}
 .p-img:has(img) .art{display:none}
+/* real product photos sit on plain white, shown as-is (no colour tint) */
+html .p-img:has(img),html .qv-img:has(img),html .ci-img:has(img),html .spec .tile:has(img),html .shot-main:has(img),html .thumbs button:has(img){background:#fff;box-shadow:inset 0 0 0 1px var(--line)}
+html .p-img img,html .qv-img img,html .ci-img img,html .spec .tile img,html .slide img,html .thumbs button img{mix-blend-mode:normal}
 .p-card:hover .p-img .art,.p-card:hover .p-img img{transform:scale(1.06)}
 .p-badges{position:absolute;top:10px;left:10px;display:flex;gap:4px;z-index:1}
 .pbadge{font-size:12px;font-weight:500;padding:4px 10px;border-radius:var(--r-pill)}

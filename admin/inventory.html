@@ -10,7 +10,7 @@
 <script>try{var t=localStorage.getItem('vh-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="../assets/css/admin.css"/>
 <style>
-.sbar{height:5px;background:var(--secondary);border-radius:3px;margin-top:5px;width:72px;overflow:hidden}
+.sbar{height:5px;background:var(--secondary);border-radius:3px;margin:5px auto 0;width:72px;overflow:hidden}
 .sbar i{display:block;height:100%;border-radius:3px}
 .pager{display:flex;justify-content:space-between;align-items:center;padding:11px 16px;border-top:1px solid var(--border);font-size:13px;color:var(--text-muted);flex-wrap:wrap;gap:8px}
 .pager div{display:flex;gap:4px}
@@ -76,7 +76,7 @@
 
   <section class="pane" id="p-log">
     <div class="card"><div class="card-head"><span class="card-title">Stock movement history</span><input class="input" id="log-q" placeholder="Filter by product or reason…" style="width:240px"/></div>
-      <div class="tbl-wrap"><table><thead><tr><th>Date & time</th><th>Product</th><th class="r">Change</th><th class="r">Before → After</th><th>Reason</th><th>By</th></tr></thead><tbody id="log"></tbody></table></div></div>
+      <div class="tbl-wrap"><table><thead><tr><th>Date & time</th><th>Product</th><th>Change</th><th>Before → After</th><th>Reason</th><th>By</th></tr></thead><tbody id="log"></tbody></table></div></div>
   </section>
 </main>
 
@@ -179,7 +179,7 @@
       const col = st.key==='out'?'var(--danger)':st.key==='low'?'var(--accent)':'var(--success)';
       return `<tr><td><code>${esc(p.sku)}</code></td>
         <td><b>${esc(p.name)}</b><div class="muted" style="font-size:11.5px">${esc(p.brand||'')}${p.location?' · '+esc(p.location):''}</div></td>
-        <td><span class="badge ${BADGE[c.color]}">${c.icon} ${esc(c.name)}</span></td>
+        <td><span class="badge ${BADGE[c.color]}">${esc(c.name)}</span></td>
         <td class="r"><b>${peso(p.price)}</b><div class="muted" style="font-size:11px">/ ${esc(p.unit)}</div></td>
         <td class="r muted">${peso(p.cost)}</td>
         <td><b>${p.stock}</b> <span class="muted" style="font-size:11.5px">${esc(p.unit)}</span><div class="sbar"><i style="width:${pct}%;background:${col}"></i></div></td>
@@ -289,7 +289,7 @@
       return `<div class="rs"><div class="grow"><b>${esc(p.name)}</b><div class="muted" style="font-size:12px">${esc(p.sku)} · ${esc(p.location||'-')} · reorder level ${p.threshold}</div></div>
       <span class="badge ${p.stock===0?'b-red':'b-yellow'}">${p.stock} ${esc(p.unit)} left</span>
       <input class="input" type="number" min="1" value="${sug}" id="rq-${p.id}" aria-label="Quantity to receive"/><button class="btn btn-accent btn-sm" data-rq="${p.id}">Receive</button></div>`; }).join('')
-      : '<div class="empty"><div class="ic">✅</div>All products are above their reorder level.</div>';
+      : '<div class="empty">All products are above their reorder level.</div>';
   }
   $('restock').onclick = e=>{ const b=e.target.closest('[data-rq]'); if(!b) return; const id=+b.dataset.rq; const q=parseInt($('rq-'+id).value)||0; if(q<1) return; Catalog.adjustStock(id,q,'Restock (reorder list)',me); Admin.toast('+'+q+' received for '+Catalog.product(id).name,'success'); renderAll(); };
   $('restock-all').onclick = async ()=>{
@@ -302,7 +302,7 @@
   function renderLog(){
     const q=$('log-q').value.trim().toLowerCase();
     const l = Catalog.stockLog().filter(x=>!q || (x.name+' '+x.sku+' '+x.reason+' '+x.by).toLowerCase().includes(q)).slice(0,200);
-    $('log').innerHTML = l.length ? l.map(x=>`<tr><td class="muted" style="font-size:12.5px;white-space:nowrap">${fmtDateTime(x.at)}</td><td><b>${esc(x.name)}</b> <code>${esc(x.sku)}</code></td><td class="r"><b style="color:${x.delta<0?'var(--danger)':'var(--success)'}">${x.delta>0?'+':''}${x.delta}</b></td><td class="r muted">${x.before} → ${x.after}</td><td>${esc(x.reason)}</td><td class="muted">${esc(x.by)}</td></tr>`).join('')
+    $('log').innerHTML = l.length ? l.map(x=>`<tr><td class="muted" style="font-size:12.5px;white-space:nowrap">${fmtDateTime(x.at)}</td><td><b>${esc(x.name)}</b> <code>${esc(x.sku)}</code></td><td><b style="color:${x.delta<0?'var(--danger)':'var(--success)'}">${x.delta>0?'+':''}${x.delta}</b></td><td class="muted">${x.before} → ${x.after}</td><td>${esc(x.reason)}</td><td class="muted">${esc(x.by)}</td></tr>`).join('')
       : '<tr><td colspan="6" class="empty">No stock movements recorded yet. Sales, online orders and adjustments appear here.</td></tr>';
   }
   $('log-q').oninput = renderLog;

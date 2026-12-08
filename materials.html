@@ -240,9 +240,9 @@
   $('grid').addEventListener('click', e=>{
     const add = e.target.closest('[data-add]');
     if(add){ e.stopPropagation(); UI.addToCart(+add.dataset.add); render(); UI.popAdded(+add.dataset.add); return; }
-    const card = e.target.closest('.p-card'); if(card) openQV(+card.dataset.id);
+    const card = e.target.closest('.p-card'); if(card) location.href = 'product.html?id=' + card.dataset.id;
   });
-  $('grid').addEventListener('keydown', e=>{ if(e.key==='Enter' && e.target.classList.contains('p-card')) openQV(+e.target.dataset.id); });
+  $('grid').addEventListener('keydown', e=>{ if(e.key==='Enter' && e.target.classList.contains('p-card')) location.href = 'product.html?id=' + e.target.dataset.id; });
   $('f-cats').addEventListener('click', e=>{ const b=e.target.closest('[data-c]'); if(!b) return; S.cat=+b.dataset.c; S.page=1; renderCats(); render(); $('sidebar').classList.remove('open'); });
   $('f-avail').addEventListener('click', e=>{ const b=e.target.closest('[data-v]'); if(!b) return; S.avail=b.dataset.v; S.page=1; $('f-avail').querySelectorAll('.chk').forEach(x=>x.classList.toggle('on',x===b)); render(); });
   $('f-q').addEventListener('input', e=>{ S.q=e.target.value; S.page=1; render(); });
@@ -263,7 +263,7 @@
   if(ns) ns.addEventListener('submit', e=>{ e.preventDefault(); S.q = ns.q.value; $('f-q').value=S.q; S.page=1; render(); });
 
   renderCats(); render();
-  if(params.get('view')) openQV(+params.get('view'));
+  if(params.get('view')) location.replace('product.html?id=' + encodeURIComponent(params.get('view')));
 })();
 </script>
 </body>

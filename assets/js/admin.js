@@ -123,7 +123,7 @@
     el.addEventListener('scroll', upd, { passive: true }); window.addEventListener('resize', upd); upd();
   }
   /* each category sits on the colour of its material (same map as the storefront) */
-  const TILES = { 1: 'steel', 2: 'pvc', 3: 'copper', 4: 'safety', 5: 'pvc', 6: 'moss', 7: 'safety', 8: 'lumber', 9: 'concrete', 10: 'clay', 11: 'steel', 12: 'lumber' };
+  const TILES = { 1: 'steel', 2: 'pvc', 3: 'copper', 4: 'safety', 5: 'pvc', 6: 'moss', 7: 'safety', 8: 'lumber', 9: 'concrete', 10: 'clay', 11: 'steel', 12: 'lumber', 13: 'safety', 14: 'safety' };
   const tileOf = id => TILES[id] || 'concrete';
   window.Admin = { init, toast, openModal, closeModal, confirm: confirmDlg, topChips, setTheme, fadeRow, tileOf };
 })();

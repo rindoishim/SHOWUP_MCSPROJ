@@ -146,10 +146,10 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = [...document.querySelectorAll('.modal-overlay.open')].pop(); if (m && !m.dataset.static) closeModal(m.id); } });
 
   /* product visuals: specimen tiles take the colour of the material */
-  const TILES = { 1: 'steel', 2: 'pvc', 3: 'copper', 4: 'safety', 5: 'pvc', 6: 'moss', 7: 'safety', 8: 'lumber', 9: 'concrete', 10: 'clay', 11: 'steel', 12: 'lumber' };
+  const TILES = { 1: 'steel', 2: 'pvc', 3: 'copper', 4: 'safety', 5: 'pvc', 6: 'moss', 7: 'safety', 8: 'lumber', 9: 'concrete', 10: 'clay', 11: 'steel', 12: 'lumber', 13: 'safety', 14: 'safety' };
   const tileOf = catId => TILES[catId] || 'concrete';
   /* photo slots: set p.img in the catalog, or map a SKU in assets/js/photos.js */
-  const photoOf = p => p.img || (window.VH_PHOTOS && (VH_PHOTOS[p.sku] || VH_PHOTOS['cat-' + p.catId])) || '';
+  const photoOf = p => { const v = p.img || (window.VH_PHOTOS && (VH_PHOTOS[p.sku] || VH_PHOTOS['cat-' + p.catId])) || ''; return Array.isArray(v) ? v[0] || '' : v; };
   function tint(p) { const c = CAT_COLORS[Catalog.category(p.catId).color] || '#6B7280'; return `background:linear-gradient(135deg,${c}22,${c}08)`; }
   /* one icon family (24px grid, 2px stroke, square caps) */
   const ico = d => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">${d}</svg>`;
@@ -164,7 +164,7 @@
     const ph = photoOf(p); const img = ph ? `<img src="${esc(ph)}" alt="" loading="lazy" onerror="this.remove()"/>` : '';
     const stock = st.key === 'out' ? 'Out of stock' : st.key === 'low' ? 'Only ' + p.stock + ' ' + esc(p.unit) + ' left' : '';
     return `<article class="p-card${st.key === 'out' ? ' is-out' : ''}" data-id="${p.id}" tabindex="0">
-      <div class="p-img" data-tile="${tileOf(p.catId)}">${img}${window.Art ? Art.cat(p.catId) : ''}</div>
+      <div class="p-img" data-tile="${tileOf(p.homeCatId || p.catId)}">${img}${window.Art ? Art.cat(p.homeCatId || p.catId) : ''}</div>
       <div class="p-body">
         <div class="p-cat">${esc(cat.name)}</div>
         <div class="p-name">${esc(p.name)}</div>

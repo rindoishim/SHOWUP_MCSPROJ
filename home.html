@@ -313,7 +313,7 @@
   best = best.slice(0,6);
   $('mosaic').innerHTML = best.map((p,i)=>{
     const ph = UI.photoOf(p);
-    return `<a class="spec${i===0?' big':''}" href="materials.html?view=${p.id}">
+    return `<a class="spec${i===0?' big':''}" href="product.html?id=${p.id}">
       <span class="tile" data-tile="${UI.tileOf(p.catId)}">${i===0?`<span class="tag-hang">No. 1 this month</span>`:''}${ph?`<img src="${esc(ph)}" alt="" onerror="this.remove()"/>`:''}${Art.cat(p.catId)}</span>
       <span class="spec-l"><b>${esc(p.name)}</b><span>${peso(p.price)}</span></span></a>`;
   }).join('');
