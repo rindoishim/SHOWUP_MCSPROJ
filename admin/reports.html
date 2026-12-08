@@ -68,7 +68,7 @@
     <div class="card"><div class="card-head"><span class="card-title">Payment methods</span></div><div class="card-body"><div class="donut" id="pay"></div></div></div>
     <div class="card"><div class="card-head"><span class="card-title">Sales channel</span></div><div class="card-body"><div class="donut" id="chan"></div></div></div>
   </div>
-  <div class="card" style="margin-bottom:16px"><div class="card-head"><span class="card-title">Recent activity</span><span class="muted" style="font-size:13px">Latest sales across the counter and online</span></div>
+  <div class="card" style="margin-bottom:16px"><div class="card-head"><span class="card-title">Recent activity</span><span class="muted" style="font-size:13px">Online orders count once paid</span></div>
     <div class="tbl-wrap"><table><thead><tr><th>Ref</th><th>When</th><th>Channel</th><th>Customer</th><th>Items</th><th>Payment</th><th class="r">Total</th></tr></thead><tbody id="recent"></tbody></table></div></div>
   <div class="card" style="margin-bottom:16px"><div class="card-head"><span class="card-title">Restocking report: items at or below reorder level</span><button class="btn btn-ghost btn-sm no-print" id="csv-stock">CSV</button></div>
     <div class="tbl-wrap"><table><thead><tr><th>SKU</th><th>Product</th><th>Category</th><th>On hand</th><th>Reorder level</th><th>Sold in period</th><th>Suggested order</th><th class="r">Est. cost</th></tr></thead><tbody id="restock"></tbody></table></div></div>
@@ -196,7 +196,7 @@
          ...(d.low.length ? [{ tot:true, cells:['Total','','','','','','','', peso(restockTot)] }] : [])], { num:[7,8], left:[1] })}
       <h3>Slow movers: no sales in this period</h3>
       ${table(['SKU','Product','Category','On hand','Unit cost','Stock value at cost'], d.slow.map(p=>[esc(p.sku), esc(p.name), esc(Catalog.category(p.catId).name), p.stock+' '+esc(p.unit), peso(p.cost), peso(p.cost*p.stock)]), { num:[4,5], left:[1] })}
-      <p class="ps-foot">Gross profit uses each product's current cost price. Money is in Philippine pesos (₱).</p>`;
+      <p class="ps-foot">Online orders are counted on the date they were paid (cash collected on delivery or pickup, GCash/Maya confirmed by staff, or paid through PayMongo); unpaid and cancelled orders are left out. Gross profit uses each product's current cost price. Money is in Philippine pesos (₱).</p>`;
   }
 
   render();

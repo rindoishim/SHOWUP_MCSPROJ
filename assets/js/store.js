@@ -488,11 +488,14 @@
   };
 
   /* ---------- cart (customer storefront) ---------- */
+  /* Staff and cashier accounts are for running the store; to buy something they sign in with a personal customer account */
+  const STAFF_NO_SHOP = "Staff accounts can't shop or place orders. Sign out and use a personal customer account to buy.";
   const Cart = {
     items: () => read(K.cart, []),
     save: c => { write(K.cart, c); document.dispatchEvent(new CustomEvent('vh:cart')); },
     count: () => Cart.items().reduce((a, c) => a + c.qty, 0),
     add(id, qty = 1) {
+      if (Auth.isStaff(Auth.current())) return { ok: false, staff: true, msg: STAFF_NO_SHOP };
       const p = Catalog.product(id); if (!p) return { ok: false, msg: 'Product not found.' };
       if (p.stock <= 0) return { ok: false, msg: p.name + ' is out of stock.' };
       const c = Cart.items(); const ex = c.find(x => x.id === p.id);
@@ -564,6 +567,7 @@
     },
     place(data) {
       const user = Auth.current();
+      if (Auth.isStaff(user)) return { ok: false, msg: STAFF_NO_SHOP };
       const method = data.method === 'pickup' ? 'pickup' : 'delivery';
       const t = Cart.totals(data.promoCode, method);
       if (!t.lines.length) return { ok: false, msg: 'Your cart is empty.' };
@@ -574,7 +578,7 @@
         method, address: method === 'pickup' ? 'Store pickup: ' + RULES.STORE.address : data.address, notes: data.notes || '', placedAt: now,
         items: t.lines.map(l => ({ id: l.id, sku: l.sku, name: l.name, unit: l.unit, price: l.price, qty: l.qty })),
         subtotal: t.subtotal, promo: t.promo ? data.promoCode : null, discount: t.discount, fee: t.fee, vat: t.vat, total: t.total,
-        pay: data.pay, proof: data.proof || null, schedule: data.schedule, status: 'pending', history: [{ status: 'pending', at: now }]
+        pay: data.pay, payRef: data.payRef || null, proof: data.proof || null, schedule: data.schedule, status: 'pending', history: [{ status: 'pending', at: now }]
       };
       /* Paid online through PayMongo: the order waits for payment (stock stays reserved) until the deadline */
       if (data.awaitPayMinutes) {
@@ -597,8 +601,28 @@
         o.items.forEach(i => Catalog.adjustStock(i.id, i.qty, 'Cancelled order ' + o.ref, by));
         if (o.payment && o.payment.paid) o.payment.refundDue = true; // paid online: the store owes a refund
       }
+      /* Delivered or picked up: the customer has paid, so the store issues an official receipt number */
+      if (status === 'delivered' && !o.receipt) {
+        const n = all.map(x => x.receipt ? +x.receipt.split('-')[1] || 0 : 0);
+        o.receipt = 'OR-' + String(Math.max(0, ...n) + 1).padStart(6, '0');
+        o.paidAt = o.paidAt || new Date().toISOString();
+      }
       o.status = status; o.history.push({ status, at: new Date().toISOString(), by: by || '' });
       Orders.save(all); return o;
+    },
+    /* Where the order's payment stands, for staff and customer screens.
+       state: 'paid' | 'verify' (cashless, staff still to check) | 'waiting' (PayMongo) | 'unpaid' | 'refund' | 'void' */
+    payInfo(o) {
+      const cashless = o.pay === 'gcash' || o.pay === 'maya';
+      const counter = o.method === 'pickup' ? 'at pickup' : 'on delivery';
+      if (o.payment && o.payment.refundDue) return { state: 'refund', text: 'Refund due' };
+      if (o.status === 'cancelled') return { state: 'void', text: cashless && o.payRef ? 'Cancelled · ref ' + o.payRef : 'Cancelled, not charged' };
+      if (o.receipt) return { state: 'paid', text: 'Paid · ' + o.receipt };
+      if (o.status === 'delivered') return { state: 'paid', text: 'Paid' }; // older orders completed before receipt numbers
+      if (o.payment && o.payment.paid) return { state: 'paid', text: 'Paid via PayMongo' };
+      if (o.status === 'unpaid') return { state: 'waiting', text: 'Waiting for payment' };
+      if (cashless) return o.status === 'pending' ? { state: 'verify', text: 'To verify' + (o.payRef ? ' · ref ' + o.payRef : '') } : { state: 'paid', text: 'Paid · ref ' + (o.payRef || 'n/a') };
+      return { state: 'unpaid', text: 'Not yet paid (' + counter + ')' };
     },
     /* PayMongo: remember the checkout session so the customer can come back to it */
     attachPayment(ref, session) {
@@ -707,10 +731,18 @@
 
   /* ---------- reports helpers ---------- */
   const Reports = {
-    /* Unified sale records: POS transactions + non-cancelled online orders */
+    /* Unified sale records: POS transactions + online orders that are paid.
+       An online order becomes a sale when the money is in: cash collected on delivery/pickup (receipt issued),
+       GCash/Maya checked and confirmed by staff, or paid through PayMongo. It is dated by when it was paid. */
     sales() {
       const pos = Sales.all().map(t => ({ ref: t.ref, at: t.at, channel: 'In-store', customer: t.customer, items: t.items, subtotal: t.subtotal - (t.discount || 0), total: t.total, pay: t.payMethod }));
-      const online = Orders.all().filter(o => o.status !== 'cancelled' && o.status !== 'unpaid').map(o => ({ ref: o.ref, at: o.placedAt, channel: 'Online', customer: o.customer, items: o.items, subtotal: o.subtotal - (o.discount || 0), total: o.total, pay: o.pay, status: o.status }));
+      const paidAt = o => {
+        if (o.paidAt) return o.paidAt;
+        if (o.payment && o.payment.paidAt) return o.payment.paidAt;
+        const h = o.history.find(x => x.status === (o.status === 'delivered' && !['gcash', 'maya'].includes(o.pay) ? 'delivered' : 'confirmed'));
+        return h ? h.at : o.placedAt;
+      };
+      const online = Orders.all().filter(o => Orders.payInfo(o).state === 'paid').map(o => ({ ref: o.ref, at: paidAt(o), channel: 'Online', customer: o.customer, items: o.items, subtotal: o.subtotal - (o.discount || 0), total: o.total, pay: o.pay, status: o.status, receipt: o.receipt || null }));
       return pos.concat(online).sort((a, b) => new Date(b.at) - new Date(a.at));
     }
   };

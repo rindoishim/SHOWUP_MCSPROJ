@@ -3,6 +3,9 @@
   'use strict';
   const { Auth, Cart, Catalog, CAT_COLORS, RULES, esc, peso } = VH;
   const page = document.body.dataset.page || '';
+  /* Staff accounts can browse the storefront but not shop: the cart and customer account pages send them to the staff portal */
+  const staff = Auth.isStaff(Auth.current());
+  if (staff && (page === 'cart' || page === 'account')) { location.replace('admin/index.html'); }
 
   /* one line-icon family: round caps, stroke width set in CSS from the text weight (--stroke) */
   const ICON = {
@@ -31,17 +34,16 @@
 
   function renderNav() {
     const user = Auth.current();
-    const links = LINKS.map(([k, href, label]) => `<a class="nav-link${page === k ? ' active' : ''}" href="${href}">${label}</a>`).join('');
+    const links = LINKS.filter(l => !(staff && l[0] === 'cart')).map(([k, href, label]) => `<a class="nav-link${page === k ? ' active' : ''}" href="${href}">${label}</a>`).join('');
     const userHtml = user ? `
       <div class="nav-user" id="nav-user" tabindex="0" role="button" aria-haspopup="true">
         <div class="avatar">${esc(Auth.initials(user))}</div>
         <span class="nav-user-name">${esc(user.first)}</span>
         <div class="user-menu" id="user-menu">
           <div class="um-head"><strong>${esc(Auth.fullName(user))}</strong><span>${esc(VH.ROLES[user.role])} · ${esc(user.email)}</span></div>
-          ${Auth.isStaff(user) ? '<a href="admin/index.html">Staff portal</a>' : ''}
-          <a href="account.html">My account</a>
+          ${staff ? '<a href="admin/index.html">Staff portal</a>' : `<a href="account.html">My account</a>
           <a href="account.html#orders">My orders</a>
-          <a href="account.html#replacements">Replacements</a>
+          <a href="account.html#replacements">Replacements</a>`}
           <button class="danger" id="nav-logout">Sign out</button>
         </div>
       </div>` : `<a class="btn-signin" href="login.html">Sign In</a>`;
@@ -58,15 +60,15 @@
         ${ICON.search}<input type="search" name="q" placeholder="Search materials…" aria-label="Search materials" value="${esc(new URLSearchParams(location.search).get('q') || '')}"/>
       </form>
       ${themeBtn()}
-      <a class="nav-icon-btn" href="cart.html" aria-label="Cart">${ICON.cart}<span class="cart-count" id="cart-badge">0</span></a>
+      ${staff ? '' : `<a class="nav-icon-btn" href="cart.html" aria-label="Cart">${ICON.cart}<span class="cart-count" id="cart-badge">0</span></a>`}
       ${userHtml}
       <button class="nav-burger" id="nav-burger" aria-label="Open menu">${ICON.menu}</button>`;
     document.body.prepend(nav);
 
     const drawer = document.createElement('div');
     drawer.className = 'nav-drawer'; drawer.id = 'nav-drawer';
-    drawer.innerHTML = LINKS.map(([k, href, label]) => `<a class="${page === k ? 'active' : ''}" href="${href}">${label}</a>`).join('') +
-      (user ? `<a href="account.html">My Account</a>${Auth.isStaff(user) ? '<a href="admin/index.html">Staff Portal</a>' : ''}<a href="#" id="drawer-logout" style="color:var(--danger)">Sign Out</a>` : '<a href="login.html">Sign In / Create Account</a>');
+    drawer.innerHTML = LINKS.filter(l => !(staff && l[0] === 'cart')).map(([k, href, label]) => `<a class="${page === k ? 'active' : ''}" href="${href}">${label}</a>`).join('') +
+      (user ? `${staff ? '<a href="admin/index.html">Staff Portal</a>' : '<a href="account.html">My Account</a>'}<a href="#" id="drawer-logout" style="color:var(--danger)">Sign Out</a>` : '<a href="login.html">Sign In / Create Account</a>');
     nav.after(drawer);
 
     document.getElementById('nav-burger').onclick = () => drawer.classList.toggle('open');
@@ -79,6 +81,11 @@
     const lo = document.getElementById('nav-logout'); if (lo) lo.onclick = out;
     const dl = document.getElementById('drawer-logout'); if (dl) dl.onclick = e => { e.preventDefault(); out(); };
     syncBadge();
+    if (staff) {
+      const bar = document.createElement('div'); bar.className = 'staff-bar'; bar.setAttribute('role', 'status');
+      bar.innerHTML = `<span><b>Staff view.</b> You're signed in as ${esc(VH.ROLES[user.role])}, so shopping is turned off. Use a personal customer account to buy.</span><a href="admin/index.html">Back to staff portal</a>`;
+      document.body.appendChild(bar);
+    }
   }
 
   function syncBadge(bump) {

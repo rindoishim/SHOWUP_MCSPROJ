@@ -265,7 +265,7 @@
         </tbody></table>
         <div class="meta">
           <div><small>${o.method==='pickup'?'Pickup':'Delivery'} schedule</small>${o.schedule?fmtLongDate(o.schedule.date+'T00:00:00')+' · '+esc(o.schedule.slot):'-'}</div>
-          <div><small>Payment</small>${PAY_LABEL[o.pay]||esc(o.pay)}${o.payment&&o.payment.paid?' · paid via PayMongo':o.proof?' · screenshot sent':''}${o.payment&&o.payment.refundDue?' · refund due':''}</div>
+          <div><small>Payment</small>${PAY_LABEL[o.pay]||esc(o.pay)} · ${esc(Orders.payInfo(o).text.replace('To verify','Being checked'))}${o.payRef&&!/ref /.test(Orders.payInfo(o).text)?' · Ref '+esc(o.payRef):''}</div>
           <div><small>${o.method==='pickup'?'Where':'Deliver to'}</small>${esc(o.address)}</div>
         </div>
         ${reps.length?`<div class="note" style="margin:-4px 0 14px">${reps.length} replacement request${reps.length>1?'s':''} filed for this order. See Replacements.</div>`:''}

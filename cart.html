@@ -206,17 +206,19 @@
         <div class="sec"><h3 class="sec-t">Payment</h3>
           <div class="pm" id="pm">
             <button class="sel" data-pm="cod"><span id="cod-l">Cash on delivery</span><small id="cod-s">Pay the rider</small></button>
-            <button data-pm="gcash">GCash<small class="pm-s">Scan, then upload proof</small></button>
-            <button data-pm="maya">Maya<small class="pm-s">Scan, then upload proof</small></button>
+            <button data-pm="gcash">GCash<small class="pm-s">Scan QR</small></button>
+            <button data-pm="maya">Maya<small class="pm-s">Scan QR</small></button>
           </div>
           <div class="alert info" id="pm-online"></div>
           <div class="qr-box" id="qr-box">
             <svg class="qr" id="qr" viewBox="0 0 29 29" shape-rendering="crispEdges" role="img" aria-label="Sample payment QR code"></svg>
             <div style="flex:1;min-width:0">
-              <div style="font-weight:600;font-size:20px;letter-spacing:-.02em" id="qr-title">Scan to pay with GCash</div>
-              <div style="margin:4px 0 2px;font-size:15px">Account name: <b>Vreymar Hardware</b> · Amount: <b id="qr-amt"></b></div>
-              <div class="hint" style="color:var(--warn)">Demo QR for this prototype. Replace with the store's real QR before going live.</div>
-              <label class="proof" id="proof"><input type="file" id="proof-in" accept="image/*" aria-describedby="proof-t"/><span id="proof-t">Upload your payment screenshot (required)</span></label>
+              <!-- Demo QR: replace with the store's real GCash/Maya QR before going live -->
+              <div style="font-weight:600;font-size:20px;letter-spacing:-.02em" id="qr-title">Pay with GCash</div>
+              <div style="margin:2px 0 0;font-size:15px">Vreymar Hardware · <b id="qr-amt"></b></div>
+              <div class="field" style="margin:14px 0 0"><label class="label" for="pay-ref">Reference no.</label>
+                <input class="input" id="pay-ref" inputmode="numeric" autocomplete="off" maxlength="24" placeholder="e.g. 1023 456 789012"/></div>
+              <label class="proof" id="proof"><input type="file" id="proof-in" accept="image/*" aria-describedby="proof-t"/><span id="proof-t">Add screenshot (optional)</span></label>
             </div>
           </div>
         </div>
@@ -404,8 +406,10 @@
     $('qr-box').classList.toggle('show', m!=='cod' && !online);
     $('pm-online').classList.toggle('show', m!=='cod' && online);
     if(m!=='cod' && online) $('pm-online').textContent = 'After you place the order, you\'ll go to PayMongo\'s secure page to pay '+peso(totals().total)+' with '+PAY_LABEL[m]+'. You have '+Pay.minutes()+' minutes to pay, or the order is cancelled.';
-    $('proof').classList.remove('has'); $('proof-t').textContent='Upload your payment screenshot (required)'; $('proof-in').value='';
-    if(m!=='cod'){ $('qr-title').textContent='Scan to pay with '+PAY_LABEL[m]; $('qr-amt').textContent=peso(totals().total); drawQR(m); }
+    $('proof').classList.remove('has'); $('proof-t').textContent='Add screenshot (optional)'; $('proof-in').value='';
+    $('pay-ref').value=''; $('pay-ref').classList.remove('error');
+    if(m!=='cod'){ $('pay-ref').placeholder = m==='gcash'?'e.g. 1023 456 789012':'From your Maya receipt'; $('pay-ref').inputMode = m==='gcash'?'numeric':'text'; }
+    if(m!=='cod'){ $('qr-title').textContent='Pay with '+PAY_LABEL[m]; $('qr-amt').textContent=peso(totals().total); drawQR(m); }
   }
   $('pm').addEventListener('click', e=>{ const b=e.target.closest('[data-pm]'); if(b) setPay(b.dataset.pm); });
   function drawQR(seedStr){
@@ -433,7 +437,7 @@
   };
   function renderCoSum(){
     const t = totals();
-    $('co-sum').innerHTML = `<div><span>${t.lines.length} products</span><b>${peso(t.subtotal)}</b></div>`+
+    $('co-sum').innerHTML = `<div><span>${t.lines.length} product${t.lines.length===1?'':'s'}</span><b>${peso(t.subtotal)}</b></div>`+
       (t.discount?`<div><span>Promo ${esc(promo)}</span><b style="color:var(--danger)">-${peso(t.discount)}</b></div>`:'')+
       `<div><span>${pickup()?'Store pickup':'Delivery'}</span><b>${t.fee?peso(t.fee):'Free'}</b></div><div><span>VAT (12%)</span><b>${peso(t.vat)}</b></div>`+
       `<div style="margin-top:6px"><b>Total to pay</b><b style="font-family:var(--font-head);font-size:28px">${peso(t.total)}</b></div>`;
@@ -452,11 +456,17 @@
     if(!pickup() && !city) return fail('Enter your city or municipality.', $('co-city'));
     if(!selDate) return fail('Choose a date on the calendar.');
     if(!selSlot) return fail('Choose a time window.');
-    if(pay!=='cod' && !online && !proof) return fail('Upload your '+PAY_LABEL[pay]+' payment screenshot.');
+    const payRef = $('pay-ref').value.replace(/[\s-]/g,'').toUpperCase();
+    if(pay!=='cod' && !online){
+      if(!payRef) return fail('Enter the reference no. from your '+PAY_LABEL[pay]+' receipt.', $('pay-ref'));
+      if(pay==='gcash' && !/^\d{13}$/.test(payRef)) return fail('GCash reference numbers have 13 digits.', $('pay-ref'));
+      if(pay==='maya' && !/^[A-Z0-9]{6,20}$/.test(payRef)) return fail('Check the reference no. on your Maya receipt.', $('pay-ref'));
+      if(Orders.all().some(x=>x.payRef===payRef && x.status!=='cancelled')) return fail('This reference no. was already used on another order.', $('pay-ref'));
+    }
     if(!$('co-terms').checked) return fail('Please agree to the Terms & Conditions and the Return & Replacement Policy.');
     const user = Auth.current();
     const r = Orders.place({ name, phone, email, method, address:[addr,city,prov].filter(Boolean).join(', '), notes:$('co-notes').value.trim(),
-      pay: pay==='cod' && pickup() ? 'cop' : pay, proof, promoCode:promo, schedule:{date:selDate, slot:selSlot},
+      pay: pay==='cod' && pickup() ? 'cop' : pay, payRef: pay!=='cod' && !online ? payRef : null, proof, promoCode:promo, schedule:{date:selDate, slot:selSlot},
       awaitPayMinutes: pay!=='cod' && online ? Pay.minutes() : 0 });
     if(!r.ok) return fail(r.msg);
     if(r.order.status==='unpaid'){ if(!pickup() && !user.address) Auth.update(user.id,{address:addr,city,province:prov}); sessionStorage.removeItem('vh_promo'); promo=''; return goPay(r.order); }
@@ -467,11 +477,11 @@
     $('co-title').textContent='Order placed'; $('co-sub').textContent='We\'ll confirm it shortly'; steps(4);
     $('co-done').innerHTML = `<div class="success"><h3>Thank you, ${esc(name.split(' ')[0])}.</h3>
       <div class="ref">Order reference <b>${o.ref}</b></div>
-      <p style="font-size:17px;max-width:520px">Your order is pending confirmation. ${o.pay==='cod'?'Please prepare the exact amount for the rider.':o.pay==='cop'?'Pay at the counter when you pick up.':'Our staff will check your payment screenshot.'} Track every step in My orders.</p>
+      <p style="font-size:17px;max-width:520px">Your order is pending confirmation. ${o.pay==='cod'?'Please prepare the exact amount for the rider.':o.pay==='cop'?'Pay at the counter when you pick up.':"We'll check your "+PAY_LABEL[o.pay]+' payment.'} Track every step in My orders.</p>
       <div class="success-box">
         <div><span>${pickup()?'Pickup':'Delivery'}</span><b>${fmtLongDate(selDate+'T00:00:00')} · ${selSlot}</b></div>
         <div><span>${pickup()?'Where':'Address'}</span><b style="text-align:right">${esc(o.address)}</b></div>
-        <div><span>Payment</span><b>${PAY_LABEL[o.pay]}</b></div>
+        <div><span>Payment</span><b>${PAY_LABEL[o.pay]}${o.payRef?' · Ref '+esc(o.payRef):''}</b></div>
         <div><span>Total</span><b style="font-family:var(--font-head);font-size:26px">${peso(o.total)}</b></div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-primary" href="account.html#orders">Track my order</a><a class="btn btn-outline" href="materials.html">Keep shopping</a></div></div>`;

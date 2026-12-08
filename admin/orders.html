@@ -22,7 +22,16 @@
 .tl i{width:20px;height:20px;border-radius:50%;background:var(--border);color:#fff;display:flex;align-items:center;justify-content:center;font-size:10px;font-style:normal;flex-shrink:0}
 .tl .done i{background:var(--success)}
 .tl .muted{font-size:12px}
-.proof-img{max-width:100%;max-height:260px;border-radius:var(--r-md);border:1px solid var(--border);display:block;margin-top:6px}
+.proof-btn{display:block;position:relative;margin-top:8px;padding:0;border:1px solid var(--border);border-radius:var(--r-md);background:var(--paper);cursor:zoom-in;overflow:hidden;max-width:100%}
+.proof-btn img{display:block;max-width:100%;max-height:220px}
+.proof-btn span{position:absolute;right:6px;bottom:6px;background:oklch(18% .02 255 / .75);color:#fff;font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:var(--r-pill)}
+.proof-btn:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.pay-ok{color:var(--success);font-weight:700}.pay-no{color:var(--warn);font-weight:700}.pay-bad{color:var(--danger);font-weight:700}
+.payref{display:inline-block;font-family:ui-monospace,Consolas,monospace;font-size:13px;font-weight:700;letter-spacing:.04em;background:var(--paper);border:1px solid var(--border);border-radius:var(--r-sm);padding:2px 7px;margin-top:4px;user-select:all}
+.lb{background:oklch(12% .01 255 / .88);flex-direction:column;gap:12px}
+.lb img{max-width:min(1100px,96vw);max-height:82vh;max-height:82dvh;border-radius:var(--r-md);background:#fff;box-shadow:var(--shadow-dialog);cursor:zoom-out}
+.lb-bar{display:flex;gap:10px;align-items:center;color:#fff;font-size:13px;flex-wrap:wrap;justify-content:center}
+.lb-bar .btn{background:#fff;color:#111}
 .day{margin-bottom:16px}
 .day-h{font-family:var(--font-head);font-size:18px;font-weight:600;color:var(--primary);margin-bottom:8px;display:flex;align-items:center;gap:10px}
 .dv{display:grid;grid-template-columns:130px 1fr auto;gap:14px;align-items:center;background:var(--paper);border:1px solid var(--border);border-radius:var(--r-md);padding:11px 14px;margin-bottom:8px;font-size:13px}
@@ -43,7 +52,7 @@
 
   <section class="pane on" id="p-orders">
     <div class="toolbar">
-      <div class="search" style="flex:0 1 320px"><span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span><input class="input" id="q" placeholder="Search ref #, customer or phone" aria-label="Search orders"/></div>
+      <div class="search" style="flex:0 1 320px"><span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span><input class="input" id="q" placeholder="Search ref #, customer, phone or receipt" aria-label="Search orders"/></div>
       <div class="stfilter" id="stf"></div>
       <button class="btn btn-ghost" id="csv" style="margin-left:auto">Export CSV</button>
     </div>
@@ -68,6 +77,11 @@
   <div class="modal-body" id="om-body"></div>
   <div class="modal-foot" id="om-foot"></div>
 </div></div>
+
+<div class="modal-overlay lb" id="lb" role="dialog" aria-modal="true" aria-label="Proof of payment, enlarged">
+  <img id="lb-img" alt="Proof of payment, enlarged"/>
+  <div class="lb-bar"><span id="lb-cap"></span><a class="btn btn-sm" id="lb-open" target="_blank" rel="noopener">Open full size</a><button class="btn btn-sm" data-close="lb">Close (Esc)</button></div>
+</div>
 
 <div class="modal-overlay" id="rm"><div class="modal" style="width:460px">
   <div class="modal-head"><span class="modal-title" id="rm-t">Review request</span><button class="modal-x" data-close="rm">✕</button></div>
@@ -117,7 +131,7 @@
 
   function filtered(){
     const q = $('q').value.trim().toLowerCase();
-    return sorted().filter(o=>(stf==='all'||(stf==='active'?!['delivered','cancelled'].includes(o.status):o.status===stf)) && (!q || [o.ref,o.customer,o.phone,o.email].join(' ').toLowerCase().includes(q)));
+    return sorted().filter(o=>(stf==='all'||(stf==='active'?!['delivered','cancelled'].includes(o.status):o.status===stf)) && (!q || [o.ref,o.customer,o.phone,o.email,o.payRef,o.receipt].join(' ').toLowerCase().includes(q)));
   }
   function renderOrders(){
     const l = filtered();
@@ -125,13 +139,45 @@
       return `<tr><td><code>${o.ref}</code></td><td class="muted" style="font-size:12.5px;white-space:nowrap">${fmtDateTime(o.placedAt)}</td>
       <td><b>${esc(o.customer)}</b><div class="muted" style="font-size:11.5px">${esc(o.phone)}</div></td>
       <td style="font-size:12.5px;${late?'color:var(--danger);font-weight:700':''}">${o.schedule?fmtDate(o.schedule.date+'T00:00:00')+'<br><span class="muted">'+esc(o.schedule.slot)+'</span>':'-'}${late?' · overdue':''}</td>
-      <td style="font-size:12.5px">${PAY_LABEL[o.pay]}${o.payment&&o.payment.paid?' <span class="badge b-green">paid</span>':o.status==='unpaid'?' <span class="badge b-gray">not yet</span>':o.pay!=='cod'&&o.pay!=='cop'?(o.proof?' <span class="badge b-green">proof</span>':' <span class="badge b-red">no proof</span>'):''}${o.payment&&o.payment.refundDue?' <span class="badge b-red">refund due</span>':''}</td>
+      <td style="font-size:12.5px">${payCell(o)}</td>
       <td class="r"><b>${peso(o.total)}</b></td><td><span class="badge ${SB[o.status]}">${statusLabel(o)}</span></td>
       <td><button class="btn btn-ghost btn-sm" data-open="${o.ref}">View</button></td></tr>`; }).join('') : '<tr><td colspan="8" class="empty"><div class="ic"></div>No orders in this view.</td></tr>';
   }
   $('stf').onclick = e=>{ const b=e.target.closest('[data-f]'); if(b){ stf=b.dataset.f; stats(); renderOrders(); } };
   $('q').oninput = renderOrders;
   $('tbody').onclick = e=>{ const b=e.target.closest('[data-open]'); if(b) openOrder(b.dataset.open); };
+
+  /* Payment status: "Paid · OR-000123" once collected, "Not yet paid" until then */
+  const PAY_CLS = {paid:'pay-ok', verify:'pay-no', waiting:'pay-no', unpaid:'pay-no', refund:'pay-bad', void:'muted'};
+  const PAY_BADGE = {paid:'b-green', verify:'b-yellow', waiting:'b-gray', unpaid:'b-gray', refund:'b-red', void:'b-gray'};
+  function payCell(o){
+    const p = Orders.payInfo(o), cashless = o.pay==='gcash'||o.pay==='maya';
+    const extra = cashless && o.status==='pending' && !o.proof && !o.payRef && !(o.payment&&o.payment.paid) ? ' <span class="badge b-red">no proof</span>' : '';
+    return `${PAY_LABEL[o.pay]}<div style="margin-top:3px"><span class="badge ${PAY_BADGE[p.state]}">${esc(p.text)}</span>${extra}</div>`;
+  }
+  function payBox(o){
+    const p = Orders.payInfo(o), cashless = o.pay==='gcash'||o.pay==='maya';
+    const showRef = cashless && !(o.payment&&o.payment.paid);
+    let h = `<b>${PAY_LABEL[o.pay]}</b><br><span class="${PAY_CLS[p.state]}">${esc(showRef ? p.text.replace(/ · ref .*/,'') : p.text)}</span>`;
+    if(o.paidAt && p.state==='paid') h += ` <span class="muted">${fmtDateTime(o.paidAt)}</span>`;
+    if(o.payment && o.payment.paid) h += `<br><span class="muted">PayMongo ${esc(o.payment.paymentId||'')}${o.payment.livemode===false?' · test mode':''}</span>`;
+    if(p.state==='refund') h += `<br><span class="pay-bad">Order cancelled after payment: refund ${peso(o.total)}${o.payment&&o.payment.paid?' in the PayMongo dashboard':''}</span>`;
+    if(o.status==='unpaid') h += `<br><span class="muted">Paying on PayMongo${VH.Pay.timeLeft(o)?' ('+VH.Pay.timeLeft(o)+' left)':''}. Cancelled automatically if unpaid.</span>`;
+    else if(!cashless && p.state==='unpaid') h += `<br><span class="muted">Collect ${peso(o.total)} ${o.method==='pickup'?'when the customer picks up':'on delivery'}. A receipt number is issued when you mark it ${o.method==='pickup'?'picked up':'delivered'}.</span>`;
+    if(showRef){
+      h += `<div style="margin-top:8px"><small style="margin:0">${PAY_LABEL[o.pay]} reference no.</small>${o.payRef?`<span class="payref" title="Match this with the ${PAY_LABEL[o.pay]} transaction">${esc(o.payRef)}</span>`:'<span class="pay-bad">Not given</span>'}</div>`;
+      h += o.proof ? (o.proof.data ? `<button type="button" class="proof-btn" data-zoom aria-label="Enlarge proof of payment"><img src="${o.proof.data}" alt="Proof of payment"/><span>Click to enlarge</span></button>` : `<div class="muted" style="margin-top:6px">${esc(o.proof.name)} (image not stored)</div>`)
+        : `<div class="pay-bad" style="margin-top:6px">No screenshot uploaded${o.payRef?': check the reference number instead':''}</div>`;
+    }
+    return h;
+  }
+  function zoomProof(o){
+    $('lb-img').src = o.proof.data; $('lb-open').removeAttribute('href');
+    fetch(o.proof.data).then(r=>r.blob()).then(b=>{ $('lb-open').href = URL.createObjectURL(b); }); // browsers block opening data: links in a new tab
+    $('lb-cap').textContent = o.ref+' · '+PAY_LABEL[o.pay]+(o.payRef?' · Ref '+o.payRef:'')+' · '+peso(o.total);
+    Admin.openModal('lb'); $('lb-img').focus && setTimeout(()=>document.querySelector('#lb [data-close]').focus(),50);
+  }
+  $('lb-img').onclick = ()=>Admin.closeModal('lb');
 
   function openOrder(ref){
     const o = Orders.get(ref); current = ref;
@@ -143,7 +189,7 @@
         <div class="od-box"><small>Customer</small><b>${esc(o.customer)}</b><br>${esc(o.phone)}<br><span class="muted">${esc(o.email||'')}</span></div>
         <div class="od-box"><small>Deliver to</small>${esc(o.address)}${o.notes?`<div class="muted" style="margin-top:4px">${esc(o.notes)}</div>`:''}</div>
         <div class="od-box"><small>Schedule</small><b>${o.schedule?fmtLongDate(o.schedule.date+'T00:00:00'):'-'}</b><br>${o.schedule?esc(o.schedule.slot):''}</div>
-        <div class="od-box"><small>Payment</small><b>${PAY_LABEL[o.pay]}</b>${o.payment&&o.payment.paid?`<br><span style="color:var(--success);font-weight:700">Paid via PayMongo</span> <span class="muted">${esc(o.payment.paymentId||'')}${o.payment.livemode===false?' · test mode':''}</span>${o.payment.refundDue?'<br><span style="color:var(--danger);font-weight:700">Order cancelled after payment: refund '+peso(o.total)+' in the PayMongo dashboard</span>':''}`:o.status==='unpaid'?`<br><span class="muted">Waiting for the customer to pay on PayMongo${VH.Pay.timeLeft(o)?' ('+VH.Pay.timeLeft(o)+' left)':''}. Cancelled automatically if unpaid.</span>`:o.pay==='cod'?'<br><span class="muted">Collect '+peso(o.total)+' on delivery</span>':o.proof?(o.proof.data?`<img class="proof-img" src="${o.proof.data}" alt="Proof of payment"/>`:`<br>${esc(o.proof.name)} <span class="muted">(image not stored in this demo)</span>`):'<br><span style="color:var(--danger);font-weight:700">No proof uploaded</span>'}</div>
+        <div class="od-box"><small>Payment</small>${payBox(o)}</div>
       </div>
       <table style="margin-bottom:12px"><thead><tr><th>Item</th><th>Qty</th><th class="r">Price</th><th class="r">Amount</th></tr></thead><tbody>
         ${o.items.map(i=>`<tr><td><b>${esc(i.name)}</b> <code>${esc(i.sku)}</code></td><td>${i.qty} ${esc(i.unit||'')}</td><td class="r">${peso(i.price)}</td><td class="r"><b>${peso(i.price*i.qty)}</b></td></tr>`).join('')}
@@ -156,12 +202,13 @@
       <div class="label">Status history</div>
       <div class="tl">${o.status==='cancelled' ? o.history.map(h=>`<div class="done"><i>✓</i>${statusLabel(o,h.status)} <span class="muted">${fmtDateTime(h.at)}${h.by?' · '+esc(h.by):''}</span></div>`).join('') :
         ORDER_FLOW.map((s,i)=>{ const h=o.history.find(x=>x.status===s); return `<div class="${i<=cur?'done':''}"><i>${i<=cur?'✓':''}</i>${statusLabel(o,s)} <span class="muted">${h?fmtDateTime(h.at)+(h.by?' · '+esc(h.by):''):''}</span></div>`; }).join('')}</div>`;
+    const z = $('om-body').querySelector('[data-zoom]'); if(z) z.onclick = ()=>zoomProof(o);
     const nx = Orders.nextStatus(o.status);
     $('om-foot').innerHTML = (['pending','confirmed','preparing'].includes(o.status)?`<button class="btn btn-ghost" id="om-cancel" style="color:var(--danger);margin-right:auto">Cancel order</button>`:'') +
       `<button class="btn btn-ghost" data-close="om">Close</button>` + (nx?`<button class="btn btn-primary" id="om-next">${o.method==='pickup'&&o.status==='preparing'?'Mark ready for pickup':NEXT_LABEL[o.status]}</button>`:'');
     if(nx) $('om-next').onclick = ()=>{
-      if(o.status==='pending' && !['cod','cop'].includes(o.pay) && !o.proof && !(o.payment&&o.payment.paid)) return Admin.toast('This cashless order has no proof of payment yet.','warn');
-      Orders.setStatus(o.ref, nx, me); Admin.toast(o.ref+' → '+statusLabel(o,nx),'success'); refresh(); openOrder(o.ref);
+      if(o.status==='pending' && !['cod','cop'].includes(o.pay) && !o.proof && !o.payRef && !(o.payment&&o.payment.paid)) return Admin.toast('This cashless order has no payment screenshot or reference number yet.','warn');
+      Orders.setStatus(o.ref, nx, me); const after = Orders.get(o.ref); Admin.toast(o.ref+' → '+statusLabel(o,nx)+(nx==='delivered'&&after.receipt?' · receipt '+after.receipt:''),'success'); refresh(); openOrder(o.ref);
     };
     const c = $('om-cancel'); if(c) c.onclick = async ()=>{
       if(!await Admin.confirm('Cancel '+o.ref+'?','Reserved stock will be returned to inventory. Let the customer know about any refund.','Cancel order',true)) return;
@@ -234,7 +281,7 @@
     Admin.closeModal('rm'); refresh();
   };
 
-  $('csv').onclick = ()=>{ const l=filtered(); downloadCSV('vreymar-orders-'+new Date().toISOString().slice(0,10)+'.csv', [['Ref','Placed','Customer','Phone','Address','Delivery date','Slot','Payment','Subtotal','Discount','Delivery','VAT','Total','Status'], ...l.map(o=>[o.ref,fmtDateTime(o.placedAt),o.customer,o.phone,o.address,o.schedule?o.schedule.date:'',o.schedule?o.schedule.slot:'',PAY_LABEL[o.pay],o.subtotal.toFixed(2),(o.discount||0).toFixed(2),o.fee.toFixed(2),o.vat.toFixed(2),o.total.toFixed(2),ORDER_LABEL[o.status]])]); Admin.toast('Exported '+l.length+' orders.','success'); };
+  $('csv').onclick = ()=>{ const l=filtered(); downloadCSV('vreymar-orders-'+new Date().toISOString().slice(0,10)+'.csv', [['Ref','Placed','Customer','Phone','Address','Delivery date','Slot','Payment','Payment status','Pay ref no.','Receipt no.','Subtotal','Discount','Delivery','VAT','Total','Status'], ...l.map(o=>[o.ref,fmtDateTime(o.placedAt),o.customer,o.phone,o.address,o.schedule?o.schedule.date:'',o.schedule?o.schedule.slot:'',PAY_LABEL[o.pay],Orders.payInfo(o).text,o.payRef||'',o.receipt||'',o.subtotal.toFixed(2),(o.discount||0).toFixed(2),o.fee.toFixed(2),o.vat.toFixed(2),o.total.toFixed(2),ORDER_LABEL[o.status]])]); Admin.toast('Exported '+l.length+' orders.','success'); };
 
   function refresh(){ stats(); renderOrders(); renderDeliv(); renderReps(); }
   refresh();
