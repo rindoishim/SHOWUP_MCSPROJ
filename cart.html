@@ -445,7 +445,7 @@ VH.ready.then(function(){
   }
 
   $('place').onclick = e=>UI.busy(e.currentTarget, placeOrder, 600);
-  function placeOrder(){
+  async function placeOrder(){
     const al = $('co-alert'); const fail = (m,el)=>{ al.textContent=m; al.classList.add('show'); if(el){ el.classList.add('error'); el.focus(); } else al.scrollIntoView({behavior:'smooth',block:'center'}); };
     al.classList.remove('show');
     const name=$('co-name').value.trim(), phone=$('co-phone').value.replace(/[\s-]/g,''), email=$('co-email').value.trim(), addr=$('co-addr').value.trim(), city=$('co-city').value.trim(), prov=$('co-prov').value.trim();
@@ -466,7 +466,7 @@ VH.ready.then(function(){
     }
     if(!$('co-terms').checked) return fail('Please agree to the Terms & Conditions and the Return & Replacement Policy.');
     const user = Auth.current();
-    const r = Orders.place({ name, phone, email, method, address:[addr,city,prov].filter(Boolean).join(', '), notes:$('co-notes').value.trim(),
+    const r = await Orders.place({ name, phone, email, method, address:[addr,city,prov].filter(Boolean).join(', '), notes:$('co-notes').value.trim(),
       pay: pay==='cod' && pickup() ? 'cop' : pay, payRef: pay!=='cod' && !online ? payRef : null, proof, promoCode:promo, schedule:{date:selDate, slot:selSlot},
       awaitPayMinutes: pay!=='cod' && online ? Pay.minutes() : 0 });
     if(!r.ok) return fail(r.msg);

@@ -2,7 +2,8 @@
 -- Vreymar Hardware: database schema (Supabase / PostgreSQL)
 --
 -- How to use: Supabase dashboard > SQL Editor > New query > paste this whole
--- file > Run. Then run seed.sql the same way to load the starting data.
+-- file > Run. Then run seed.sql the same way to load the starting data,
+-- and then security.sql to turn on sign-in sessions and the access rules.
 -- Running this file again DROPS and rebuilds every table (all data is lost).
 --
 -- Tables
@@ -24,7 +25,7 @@
 
 create extension if not exists pgcrypto with schema extensions;
 
-drop table if exists stock_log, replacements, transactions, orders, products, categories, users cascade;
+drop table if exists sessions, stock_log, replacements, transactions, orders, products, categories, users cascade;
 
 -- ---------------------------------------------------------------- categories
 create table categories (
@@ -257,7 +258,7 @@ end $$;
 -- Prototype: the website uses the public "anon" key, so these rules let it read
 -- and write the store tables. Passwords are protected: the hash column can't be
 -- read or written through the API, only checked/changed by the functions above.
--- Before going live: switch to Supabase Auth and limit each table by role.
+-- security.sql replaces these open rules with sessions and per-role rules.
 -- ============================================================================
 alter table categories   enable row level security;
 alter table products     enable row level security;

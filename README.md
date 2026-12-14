@@ -58,6 +58,22 @@ The back end is Supabase: a hosted PostgreSQL database with an auto-generated RE
 
 The password hash column can't be read or written through the API at all.
 
+**Security** (`supabase/security.sql`)
+- **Sessions:** signing in (password, Google or Facebook) gives the browser a random session key. Every request sends it in the `x-vh-session` header. The database keeps only a SHA-256 hash of it. It expires after 12 hours (30 days with "Remember me"), and signing out deletes it.
+- **Access rules (Row Level Security), checked by the database on every request:**
+
+  | | Guest | Customer | Cashier | Inventory staff | Admin |
+  |---|---|---|---|---|---|
+  | Products, categories | read | read | read | read, change | read, change |
+  | User accounts | none | own only | own only | own only | all |
+  | Online orders | none | own: place, cancel while pending | read | read, process | all |
+  | POS sales | none | none | read, record | read | all |
+  | Replacement requests | none | own: file, switch to refund | read | read, process | all |
+  | Stock history | none | none | read | read | read |
+
+- **Rules the database enforces itself:** order prices must match the catalog and the totals must add up; stock is taken by the database when an order or POS sale is saved, and put back when an order is cancelled; a GCash/Maya reference number can be used on one order only; only an admin can change roles, account status or other people's passwords; Google and Facebook sign-ins are checked with Google/Facebook before an account is opened.
+- Order and request numbers come from the database, so two customers never get the same one.
+
 **How the website uses it** (`assets/js/store.js`)
 1. When a page opens, `VH.ready` loads the tables from Supabase. Pages wait for it before drawing.
 2. Pages read from that loaded copy.
@@ -69,10 +85,11 @@ The password hash column can't be read or written through the API at all.
 1. Create a free project at supabase.com. Choose the region Southeast Asia (Singapore).
 2. Open **SQL Editor → New query**, paste all of `supabase/schema.sql`, and click **Run**.
 3. Do the same with `supabase/seed.sql` to load the products, demo accounts and sample sales.
-4. Go to **Project Settings → API Keys** and copy the **Project URL** and the **publishable / anon** key into `assets/js/db-config.js`. Never use the `service_role` / secret key here.
-5. Push to GitHub. The live site now uses the database.
+4. Do the same with `supabase/security.sql` to turn on sessions and the access rules.
+5. Go to **Project Settings → API Keys** and copy the **Project URL** and the **publishable / anon** key into `assets/js/db-config.js`. Never use the `service_role` / secret key here.
+6. Push to GitHub. The live site now uses the database.
 
-**To reset the data**, run `schema.sql` then `seed.sql` again. This erases everything.
+**To reset the data**, run `schema.sql`, `seed.sql` and `security.sql` again. This erases everything.
 
 **Before going live:** the prototype lets the website's public key read and write the store tables (row-level security policies `prototype access`). The next step is to move logins to Supabase Auth and limit each table by role.
 

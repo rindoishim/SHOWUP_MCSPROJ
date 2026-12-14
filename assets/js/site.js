@@ -197,7 +197,7 @@
   function busy(btn, fn, ms) {
     if (!btn || btn.classList.contains('is-loading')) return;
     btn.classList.add('is-loading'); btn.setAttribute('aria-busy', 'true');
-    setTimeout(() => { btn.classList.remove('is-loading'); btn.removeAttribute('aria-busy'); fn(); }, ms || 450);
+    setTimeout(async () => { try { await fn(); } finally { btn.classList.remove('is-loading'); btn.removeAttribute('aria-busy'); } }, ms || 450);
   }
   /* highlight a value that just changed */
   function flash(el) { if (!el) return; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }

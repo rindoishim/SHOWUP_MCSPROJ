@@ -21,7 +21,8 @@
     tx: 'vh_transactions',
     reps: 'vh_replacements',
     stocklog: 'vh_stocklog',
-    held: 'vh_held_orders'
+    held: 'vh_held_orders',
+    token: 'vh_token'
   };
 
   /* ==========================================================================
@@ -68,8 +69,11 @@
   }
 
   /* --- talking to Supabase (its REST API, PostgREST) --- */
+  /* The session key from sign-in: the database uses it to know who is asking (see supabase/security.sql) */
+  const token = () => sessionStorage.getItem(K.token) || localStorage.getItem(K.token) || '';
   const headers = () => {
     const h = { apikey: DBC.key, 'Content-Type': 'application/json' };
+    if (token()) h['x-vh-session'] = token();
     if (!/^sb_/.test(DBC.key)) h.Authorization = 'Bearer ' + DBC.key; // legacy anon JWT key
     return h;
   };
@@ -82,8 +86,17 @@
     });
     const text = await res.text();
     const json = text ? (() => { try { return JSON.parse(text); } catch (e) { return text; } })() : null;
-    if (!res.ok) throw new Error((json && (json.message || json.hint)) || ('Database error ' + res.status));
+    if (!res.ok) throw new Error(dbMessage(json, res.status));
     return json;
+  }
+  /* Turn database errors into messages people understand */
+  function dbMessage(json, status) {
+    const code = json && json.code, msg = (json && (json.message || json.hint)) || '';
+    if (code === '23505' && /pay_ref/.test(msg)) return 'This reference no. was already used on another order.';
+    if (code === '23505' && /email/.test(msg)) return 'That email is used by another account.';
+    if (code === '23505' && /username/.test(msg)) return 'That username is taken.';
+    if (code === '42501' && /row-level security|permission denied/i.test(msg)) return "You don't have permission to do that. Sign in again with the right account.";
+    return msg || ('Database error ' + status);
   }
   const rpc = (fn, args) => api('rpc/' + fn, { method: 'POST', body: args });
 
@@ -124,7 +137,12 @@
     if (!inserts.length && !patches.length && !deletes.length && !secrets.length) return;
     enqueue(async () => {
       if (T.table === 'users') {
-        for (const u of inserts) await rpc('vh_create_user', { acct: toRow(T, u), pw: u.password || Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(36)).join('') });
+        for (const u of inserts) {
+          const made = await rpc('vh_create_user', { acct: toRow(T, u), pw: u.password || Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(36)).join('') });
+          if (made && made.id !== u.id) { // the database numbers accounts itself
+            const list = JSON.parse(MEM[key]).map(x => x.id === u.id ? fromRow(T, made) : x); keepLocal(key, list);
+          }
+        }
         for (const u of secrets) await rpc('vh_set_password', { uid: u.id, pw: u.password });
       } else if (inserts.length) {
         // plain insert: if another device already used this number, the database refuses instead of overwriting
@@ -137,14 +155,15 @@
   }
 
   /* Load every shared table once per page */
+  let SLOTS = {}; // date -> { time window -> active orders }, from the database (customers can't see others' orders)
   async function load() {
-    await Promise.all(Object.entries(TABLES).map(async ([key, T]) => {
+    await Promise.all([rpc('vh_slot_load', {}).then(x => { SLOTS = x || {}; }), ...Object.entries(TABLES).map(async ([key, T]) => {
       const select = T.cols.map(c => c[1]).concat(T.noExtra ? [] : ['extra']).join(',');
       const rows = await api(T.table + '?select=' + select + '&order=' + T.order + (T.limit ? '&limit=' + T.limit : ''));
       const list = rows.map(r => fromRow(T, r));
       MEM[key] = JSON.stringify(list);
       SNAP[key] = new Map(list.map(o => [keyOf(T, o), JSON.stringify(o)]));
-    }));
+    })]);
   }
   function showDbDown(err) {
     console.error('Could not load data from the database:', err);
@@ -623,6 +642,12 @@
     },
     stockLog: () => read(K.stocklog, [])
   };
+  /* Online, the database moves stock itself for orders, cancellations and POS sales (triggers in security.sql);
+     this only updates the copy on screen */
+  function shownStock(id, delta) {
+    const list = Catalog.products(); const p = list.find(x => x.id === Number(id)); if (!p) return;
+    p.stock = Math.max(0, p.stock + delta); keepLocal(K.products, list);
+  }
 
   const CAT_COLORS = { yellow: '#E8A020', blue: '#3B82F6', green: '#22A55E', red: '#EF4444', purple: '#8B5CF6', gray: '#6B7280' };
 
@@ -639,16 +664,10 @@
     async login(identifier, password, remember) {
       if (ONLINE) {
         let r;
-        try { r = await enqueue(() => rpc('vh_login', { identifier: String(identifier || ''), pw: String(password || '') }), 'login'); }
+        try { r = await rpc('vh_login', { identifier: String(identifier || ''), pw: String(password || ''), remember: !!remember }); }
         catch (e) { return { ok: false, msg: 'Could not reach the store database. Check your connection and try again.' }; }
         if (!r || !r.ok) return { ok: false, msg: (r && r.msg) || 'Incorrect email/username or password.' };
-        const u = fromRow(TABLES[K.users], r.user);
-        const users = Auth.users(); const i = users.findIndex(x => x.id === u.id);
-        if (i < 0) users.push(u); else users[i] = u;
-        keepLocal(K.users, users);
-        sessionStorage.setItem(K.session, u.id);
-        if (remember) localStorage.setItem(K.session, u.id); else localStorage.removeItem(K.session);
-        return { ok: true, user: u };
+        return { ok: true, user: Auth.startSession(r, remember) };
       }
       const idf = String(identifier || '').trim().toLowerCase();
       const u = Auth.users().find(x => x.email.toLowerCase() === idf || (x.username || '').toLowerCase() === idf);
@@ -658,10 +677,34 @@
       if (remember) localStorage.setItem(K.session, u.id); else localStorage.removeItem(K.session);
       return { ok: true, user: u };
     },
-    /* Sign in with Google or Facebook. profile = { provider, id, email, first, last, picture }.
+    /* Online: keep the session key the database gave, and the account it belongs to */
+    startSession(r, remember) {
+      const u = fromRow(TABLES[K.users], r.user);
+      const users = Auth.users(); const i = users.findIndex(x => x.id === u.id);
+      if (i < 0) users.push(u); else users[i] = u;
+      keepLocal(K.users, users);
+      [sessionStorage, localStorage].forEach(s => { s.removeItem(K.session); s.removeItem(K.token); });
+      const store = remember ? localStorage : sessionStorage;
+      store.setItem(K.session, u.id); store.setItem(K.token, r.token);
+      sessionStorage.setItem(K.session, u.id); sessionStorage.setItem(K.token, r.token);
+      return u;
+    },
+    /* Sign in with Google or Facebook. profile = { provider, id, email, first, last, picture, token }.
+       Online, the database checks the token with Google/Facebook itself (vh_social_login). */
+    async socialLogin(profile, remember) {
+      if (ONLINE) {
+        let r;
+        try { r = await rpc('vh_social_login', { provider: profile.provider, token: profile.token || '', profile: { first: profile.first || '', last: profile.last || '', picture: profile.picture || '' }, remember: !!remember }); }
+        catch (e) { return { ok: false, msg: 'Could not reach the store database. Check your connection and try again.' }; }
+        if (!r || !r.ok) return { ok: false, msg: (r && r.msg) || 'Sign-in failed. Try again.' };
+        return { ok: true, user: Auth.startSession(r, remember), created: !!r.created };
+      }
+      return Auth.socialLoginOffline(profile, remember);
+    },
+    /* Offline demo: profile = { provider, id, email, first, last, picture }.
        Finds the account already linked to that provider id, else the one with the same email,
        else creates a customer account. Prototype only: in production Supabase Auth verifies the token. */
-    socialLogin(profile, remember) {
+    socialLoginOffline(profile, remember) {
       const users = Auth.users();
       const email = String(profile.email || '').trim().toLowerCase();
       const pname = { google: 'Google', facebook: 'Facebook' }[profile.provider] || profile.provider;
@@ -686,18 +729,30 @@
       if (remember) localStorage.setItem(K.session, u.id); else localStorage.removeItem(K.session);
       return { ok: true, user: u, created };
     },
-    logout() { sessionStorage.removeItem(K.session); localStorage.removeItem(K.session); },
+    logout() {
+      if (ONLINE && token()) api('rpc/vh_logout', { method: 'POST', body: {} }).catch(() => {}); // ends the session on the server too
+      [sessionStorage, localStorage].forEach(s => { s.removeItem(K.session); s.removeItem(K.token); });
+    },
     /* Customer changes their own password. Returns a Promise of { ok, msg }. */
     async changePassword(id, oldPw, newPw) {
       if (ONLINE) {
-        try { return await enqueue(() => rpc('vh_change_password', { uid: Number(id), old_pw: oldPw, new_pw: newPw }), 'password'); }
+        try { return await rpc('vh_change_password', { uid: Number(id), old_pw: oldPw, new_pw: newPw }); }
         catch (e) { return { ok: false, msg: 'Could not reach the store database. Try again.' }; }
       }
       const u = Auth.users().find(x => x.id === Number(id));
       if (!u || u.password !== oldPw) return { ok: false, msg: 'Current password is incorrect.' };
       Auth.update(id, { password: newPw }); return { ok: true };
     },
-    register(data) {
+    /* Online: the database creates the customer account and signs them in (vh_register). Returns a Promise. */
+    async register(data, remember) {
+      if (!ONLINE) return Auth.registerOffline(data);
+      let r;
+      try { r = await rpc('vh_register', { acct: { first_name: data.first.trim(), last_name: data.last.trim(), email: data.email.trim().toLowerCase(), contact: (data.contact || '').trim() }, pw: data.password, remember: !!remember }); }
+      catch (e) { return { ok: false, msg: 'Could not reach the store database. Check your connection and try again.' }; }
+      if (!r || !r.ok) return { ok: false, msg: (r && r.msg) || 'Could not create the account.' };
+      return { ok: true, user: Auth.startSession(r, remember), signedIn: true };
+    },
+    registerOffline(data) {
       const users = Auth.users();
       const email = data.email.trim().toLowerCase();
       if (users.some(u => u.email.toLowerCase() === email)) return { ok: false, msg: 'An account with this email already exists.' };
@@ -780,6 +835,7 @@
     nextRef() { const nums = Orders.all().map(o => +o.ref.split('-')[1] || 0); return 'VH-' + (Math.max(10000, ...nums) + 1); },
     /* Delivery capacity: count active orders per date/slot */
     slotLoad(date) {
+      if (ONLINE) return Object.assign({}, SLOTS[date]);
       const load = {}; Orders.all().filter(o => o.status !== 'cancelled' && o.schedule && o.schedule.date === date).forEach(o => { load[o.schedule.slot] = (load[o.schedule.slot] || 0) + 1; });
       return load;
     },
@@ -796,7 +852,8 @@
       const seedFull = (d.getDate() + idx * 3) % 7 === 0;
       return seedFull || (Orders.slotLoad(date)[slot] || 0) >= MAX_PER_SLOT;
     },
-    place(data) {
+    /* Returns a Promise. Online, the database numbers the order, checks prices, totals and stock, and takes the stock. */
+    async place(data) {
       const user = Auth.current();
       if (Auth.isStaff(user)) return { ok: false, msg: STAFF_NO_SHOP };
       const method = data.method === 'pickup' ? 'pickup' : 'delivery';
@@ -804,8 +861,14 @@
       if (!t.lines.length) return { ok: false, msg: 'Your cart is empty.' };
       for (const l of t.lines) { if (l.qty > l.stock) return { ok: false, msg: `Only ${l.stock} ${l.unit} of ${l.name} left in stock.` }; }
       const now = new Date().toISOString();
+      let ref;
+      if (ONLINE) {
+        if (!user) return { ok: false, msg: 'Sign in to place your order.' };
+        try { await queue; ref = await rpc('vh_next_ref', { kind: 'order' }); }
+        catch (e) { return { ok: false, msg: /sign in/i.test(e.message) ? 'Your session has ended. Sign in again to place your order.' : 'Could not reach the store database. Check your connection and try again.' }; }
+      }
       const order = {
-        ref: Orders.nextRef(), userId: user ? user.id : null, customer: data.name, phone: data.phone, email: data.email,
+        ref: ref || Orders.nextRef(), userId: user ? user.id : null, customer: data.name, phone: data.phone, email: data.email,
         method, address: method === 'pickup' ? 'Store pickup: ' + RULES.STORE.address : data.address, notes: data.notes || '', placedAt: now,
         items: t.lines.map(l => ({ id: l.id, sku: l.sku, name: l.name, unit: l.unit, price: l.price, qty: l.qty })),
         subtotal: t.subtotal, promo: t.promo ? data.promoCode : null, discount: t.discount, fee: t.fee, vat: t.vat, total: t.total,
@@ -815,6 +878,15 @@
       if (data.awaitPayMinutes) {
         order.status = 'unpaid'; order.history = [{ status: 'unpaid', at: now }];
         order.payment = { provider: 'paymongo', deadline: new Date(Date.now() + data.awaitPayMinutes * 60000).toISOString(), sessionId: null, url: null, paid: false };
+      }
+      if (ONLINE) {
+        try { await api(TABLES[K.orders].table, { method: 'POST', body: [toRow(TABLES[K.orders], order)], prefer: 'return=minimal' }); }
+        catch (e) { return { ok: false, msg: e.message }; }
+        keepLocal(K.orders, [order, ...Orders.all()]);
+        t.lines.forEach(l => shownStock(l.id, -l.qty));
+        if (order.schedule) { const d = SLOTS[order.schedule.date] = SLOTS[order.schedule.date] || {}; d[order.schedule.slot] = (d[order.schedule.slot] || 0) + 1; }
+        Cart.clear();
+        return { ok: true, order };
       }
       const all = Orders.all(); all.unshift(order);
       if (!Orders.save(all)) { // proof image too large for storage, keep the filename only
@@ -829,7 +901,7 @@
       const all = Orders.all(); const o = all.find(x => x.ref === ref); if (!o) return null;
       if (o.status === status) return o;
       if (status === 'cancelled' && o.status !== 'delivered') {
-        o.items.forEach(i => Catalog.adjustStock(i.id, i.qty, 'Cancelled order ' + o.ref, by));
+        o.items.forEach(i => ONLINE ? shownStock(i.id, i.qty) : Catalog.adjustStock(i.id, i.qty, 'Cancelled order ' + o.ref, by));
         if (o.payment && o.payment.paid) o.payment.refundDue = true; // paid online: the store owes a refund
       }
       /* Delivered or picked up: the customer has paid, so the store issues an official receipt number */
@@ -885,7 +957,7 @@
     record(tx) {
       const all = Sales.all(); tx.ref = Sales.nextRef(); tx.at = new Date().toISOString();
       all.push(tx); Sales.save(all);
-      tx.items.forEach(i => Catalog.adjustStock(i.id, -i.qty, 'POS sale ' + tx.ref, tx.cashier));
+      tx.items.forEach(i => ONLINE ? shownStock(i.id, -i.qty) : Catalog.adjustStock(i.id, -i.qty, 'POS sale ' + tx.ref, tx.cashier));
       return tx;
     },
     held: () => read(K.held, []),
@@ -920,9 +992,15 @@
     },
     /* Quotation: what the customer gets back if refunded (item price incl. VAT) */
     quote: (unitPrice, qty) => Math.round(unitPrice * qty * (1 + RULES.VAT) * 100) / 100,
-    file(data) {
+    /* Returns a Promise. Online, the database gives the request number. */
+    async file(data) {
+      let ticket = null;
+      if (ONLINE) {
+        try { ticket = await rpc('vh_next_ref', { kind: 'rep' }); }
+        catch (e) { return { ok: false, msg: 'Could not reach the store database. Try again.' }; }
+      }
       const all = Replacements.all();
-      const ticket = 'REP-' + String(10001 + all.length);
+      ticket = ticket || 'REP-' + String(10001 + all.length);
       const rec = { ticket, ...data, quote: Replacements.quote(data.unitPrice, data.qty), status: 'pending', filedAt: new Date().toISOString(), notes: [] };
       all.unshift(rec); Replacements.save(all); return rec;
     },
@@ -954,8 +1032,9 @@
     switchToRefund(ticket, by) {
       const all = Replacements.all(); const r = all.find(x => x.ticket === ticket);
       if (!r || r.status !== 'waiting') return null;
-      r.resolution = 'Refund'; Replacements.save(all);
-      return Replacements.setStatus(ticket, 'refunding', 'Customer chose a refund instead of waiting for stock.', by);
+      r.resolution = 'Refund'; r.status = 'refunding';  // one save, so the database sees a single allowed change
+      r.notes.push({ at: new Date().toISOString(), status: 'refunding', note: 'Customer chose a refund instead of waiting for stock.', by: by || '' });
+      Replacements.save(all); return r;
     },
     waitingDays: r => { const n = [...r.notes].reverse().find(x => x.status === 'waiting'); return n ? Math.floor((Date.now() - new Date(n.at)) / 86400000) : 0; }
   };

@@ -351,7 +351,7 @@ VH.ready.then(function(){
   }
   $('rep-items').addEventListener('change', updQuote); $('rep-qty').addEventListener('input', updQuote); $('rep-res').addEventListener('change', updQuote);
   $('rep-submit').onclick = e=>UI.busy(e.currentTarget, submitRep);
-  function submitRep(){
+  async function submitRep(){
     const fail = m=>{ $('rep-alert').textContent=m; $('rep-alert').classList.add('show'); $('rep-alert').scrollIntoView({block:'center'}); };
     const it = selItem(); const reason = document.querySelector('input[name=reason]:checked');
     if(!it) return fail('Choose the item with the problem.');
@@ -364,8 +364,9 @@ VH.ready.then(function(){
     const contact = $('rep-contact').value.replace(/[\s-]/g,'');
     if(!/^(09|\+639)\d{9}$/.test(contact)) return fail('Enter a valid PH mobile number so we can reach you.');
     if(!$('rep-agree').checked) return fail('Please agree to the Return & Replacement Policy.');
-    const r = Replacements.file({ userId:user.id, customer:Auth.fullName(user), phone:contact, orderRef:repOrder.ref, itemId:it.id, itemName:it.name, sku:it.sku, qty, unitPrice:it.price,
+    const r = await Replacements.file({ userId:user.id, customer:Auth.fullName(user), phone:contact, orderRef:repOrder.ref, itemId:it.id, itemName:it.name, sku:it.sku, qty, unitPrice:it.price,
       reason:reason.value, resolution:$('rep-res').value, ifUnavailable:$('rep-res').value==='Replacement'?document.querySelector('input[name=unavail]:checked').value:'refund', desc:$('rep-desc').value.trim() });
+    if(r.ok===false) return fail(r.msg);
     UI.closeModal('rep-modal'); UI.toast('Request '+r.ticket+' submitted. We review requests within 1–3 business days.','success');
     render(); show('replacements');
   }

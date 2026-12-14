@@ -187,8 +187,8 @@ VH.ready.then(function(){
     if(loaded[src]) return loaded[src];
     return loaded[src] = new Promise((res, rej)=>{ const s=document.createElement('script'); s.src=src; s.async=true; s.onload=res; s.onerror=()=>{ delete loaded[src]; rej(new Error('load')); }; document.head.appendChild(s); });
   }
-  function finish(profile, btn){
-    const r = Auth.socialLogin(profile, $('l-rem').checked);
+  async function finish(profile, btn){
+    const r = await Auth.socialLogin(profile, $('l-rem').checked);
     btn.classList.remove('is-loading'); btn.removeAttribute('aria-busy');
     if(!r.ok) return alertMsg(r.msg);
     alertMsg((r.created ? 'Account created. Welcome to Vreymar, ' : 'Welcome back, ') + r.user.first + '!', 'success');
@@ -206,7 +206,7 @@ VH.ready.then(function(){
         try {
           const p = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers:{ Authorization:'Bearer '+resp.access_token } }).then(r=>r.json());
           if(p.email && p.email_verified === false) return fail(google_.btn, 'Verify your Google email address first, then try again.');
-          finish({ provider:'google', id:p.sub, email:p.email, first:p.given_name||p.name||'', last:p.family_name||'', picture:p.picture||'' }, google_.btn);
+          finish({ provider:'google', id:p.sub, email:p.email, first:p.given_name||p.name||'', last:p.family_name||'', picture:p.picture||'', token:resp.access_token }, google_.btn);
         } catch(e){ fail(google_.btn, 'Could not read your Google profile. Check your connection and try again.'); }
       },
       error_callback: err => fail(google_.btn, err && err.type === 'popup_closed' ? 'Google sign-in was closed before it finished.' : 'Google sign-in could not open. Allow pop-ups for this site and try again.')
@@ -221,9 +221,10 @@ VH.ready.then(function(){
     if(!facebook.ready){ window.FB.init({ appId: CFG.facebookAppId, cookie:false, xfbml:false, version: CFG.facebookApiVersion || 'v21.0' }); facebook.ready = true; }
     window.FB.login(resp=>{
       if(!resp.authResponse) return fail(btn, 'Facebook sign-in was cancelled.');
+      const fbToken = resp.authResponse.accessToken;
       window.FB.api('/me', { fields:'id,first_name,last_name,email,picture.width(160)' }, p=>{
         if(!p || p.error) return fail(btn, 'Could not read your Facebook profile. Try again.');
-        finish({ provider:'facebook', id:p.id, email:p.email, first:p.first_name||'', last:p.last_name||'', picture:(p.picture&&p.picture.data&&p.picture.data.url)||'' }, btn);
+        finish({ provider:'facebook', id:p.id, email:p.email, first:p.first_name||'', last:p.last_name||'', picture:(p.picture&&p.picture.data&&p.picture.data.url)||'', token:fbToken }, btn);
       });
     }, { scope:'public_profile,email' });
   }
@@ -273,10 +274,10 @@ VH.ready.then(function(){
     if(d.password.length<8) return bad('r-pw','Password must be at least 8 characters.');
     if(d.password!==$('r-pw2').value) return bad('r-pw2','Passwords do not match.');
     if(!$('r-terms').checked) return alertMsg('Please agree to the Terms & Conditions to continue.');
-    const r = Auth.register(d);
-    if(!r.ok) return bad('r-email', r.msg);
     const btn=$('r-btn'); btn.disabled=true;
-    const li = await Auth.login(d.email, d.password, false); // waits for the new account to be saved first
+    const r = await Auth.register(d, false);
+    if(!r.ok){ btn.disabled=false; return bad('r-email', r.msg); }
+    const li = r.signedIn ? r : await Auth.login(d.email, d.password, false); // online, signing up also signs you in
     btn.disabled=false;
     if(!li.ok) return alertMsg('Your account could not be saved: '+li.msg);
     alertMsg('Account created. Welcome to Vreymar, '+d.first+'!','success'); go(li.user);
