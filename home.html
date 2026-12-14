@@ -17,9 +17,6 @@
 .hero-lede{font-size:clamp(18px,1.4vw,20px);line-height:1.55;color:var(--ink-2);max-width:470px;margin-top:32px}
 .hero-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:32px}
 .hero-actions .btn{min-height:54px;padding:0 28px;font-size:17px}
-.hero-info{display:flex;flex-wrap:wrap;gap:6px;margin-top:40px}
-.hero-info span{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border-radius:var(--r-pill);border:1px solid var(--line);font-size:14px;color:var(--ink-2);background:var(--paper)}
-.hero-info i{width:7px;height:7px;border-radius:50%;background:var(--success)}
 
 /* specimen mosaic: one double tile, five singles, running off the right edge */
 .mosaic{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;padding-right:max(var(--gut),calc((100vw - var(--max))/2 + var(--gut)))}
@@ -78,7 +75,7 @@
 .slip-head h3{font-size:24px;font-weight:600;letter-spacing:-.03em}
 .slip-head span{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
 .slip .seg{margin:14px 10px 0}
-.slip .seg>button{font-size:14px;min-height:38px}
+.slip .seg>button{font-size:14px;min-height:40px}
 .slip-area{display:flex;align-items:center;gap:16px;padding:18px 18px 10px}
 .slip-area label{font-size:15px;font-weight:500;white-space:nowrap}
 .slip-area input[type=range]{flex:1;accent-color:var(--accent-2);height:28px;cursor:pointer}
@@ -97,8 +94,7 @@
 
 /* why: the hand-worked estimate, with the counter's own numbers */
 .why-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:56px 96px;align-items:start}
-.why blockquote{font-size:clamp(22px,2.1vw,30px);font-weight:500;line-height:1.3;letter-spacing:-.025em;color:var(--ink);max-width:600px;margin-top:8px}
-.why p{font-size:18px;line-height:1.65;color:var(--ink-2);margin-top:24px;max-width:560px}
+.why p{font-size:18px;line-height:1.65;color:var(--ink-2);max-width:560px}
 .ledger{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .ledger div{border-radius:var(--r-lg);background:var(--paper);border:1px solid var(--line);padding:26px 24px 24px;display:flex;flex-direction:column;justify-content:space-between;gap:28px;min-height:190px}
 .ledger div:first-child{background:var(--tile-safety);border-color:transparent;color:var(--on-accent)}
@@ -126,7 +122,7 @@
 .pay-col{background:var(--paper);border:1px solid var(--line);border-radius:var(--r-xl);padding:34px 30px 32px;display:flex;flex-direction:column;min-height:300px}
 .pay-col h3{font-size:28px;font-weight:600;line-height:1.05;letter-spacing:-.035em;margin-bottom:14px}
 .pay-col p{font-size:16px;line-height:1.6;color:var(--ink-2)}
-.pay-col a{margin-top:auto;padding-top:24px;font-weight:500;text-decoration:none;display:inline-flex;gap:6px;align-items:center}
+.pay-col a{margin-top:auto;padding-top:24px;font-weight:500;text-decoration:none;display:inline-flex;gap:6px;align-items:center;align-self:flex-start}
 .pay-col a:hover{text-decoration:underline}
 .pay-col.key{background:var(--field);border-color:transparent;color:#fff}
 .pay-col.key p{color:oklch(100% 0 0 / .76)}
@@ -139,10 +135,7 @@
 .close{background:var(--accent-grad);color:var(--on-accent);padding:clamp(80px,10vw,144px) 0}
 .close .container{display:flex;justify-content:space-between;align-items:flex-end;gap:32px;flex-wrap:wrap}
 .close h2{font-size:clamp(44px,6.4vw,96px);font-weight:600;line-height:.95;letter-spacing:-.055em;max-width:12ch;color:var(--on-accent)}
-.close p{font-size:19px;margin-top:20px;max-width:480px;color:var(--on-accent)}
 .close .btn-primary{background:oklch(21% .02 70);color:#fff}
-.close .btn-outline{color:var(--on-accent);box-shadow:inset 0 0 0 1px oklch(21% .02 70 / .3)}
-.close .btn-outline:hover{background:oklch(21% .02 70 / .08)}
 
 @media (max-width:1100px){
   .hero{grid-template-columns:1fr;padding-right:0;min-height:0}
@@ -172,7 +165,8 @@
   .slip-lines .q{grid-row:2;font-size:14px}
   .slip-lines .a{grid-row:1/3;grid-column:2;align-self:center}
   .slip-area{flex-wrap:wrap;gap:6px 16px}
-  .slip-area input[type=range]{order:3;flex-basis:100%}
+  .slip-area input[type=range]{order:3;flex-basis:100%;height:40px}
+  .slip-cta .btn{min-height:44px}
   .slip-area output{margin-left:auto}
 }
 </style>
@@ -186,12 +180,7 @@
     <p class="hero-lede">Vreymar Hardware in Bagumbong, Caloocan. Tell us what you're building and get every material, quantity and peso priced from our own shelves, then have it delivered on the slot you choose.</p>
     <div class="hero-actions">
       <a class="btn btn-accent" href="estimate.html">Get my material list <span class="arr" aria-hidden="true">→</span></a>
-      <a class="btn btn-outline" href="materials.html">Browse <span id="f-products">74</span> materials</a>
-    </div>
-    <div class="hero-info" aria-label="Store details">
-      <span><i aria-hidden="true"></i>Open Mon–Sat, 8 AM – 6 PM</span>
-      <span>Delivery ₱149, free over ₱5,000</span>
-      <span>30+ years in Bagumbong</span>
+      <a class="btn btn-outline" href="products.html">Browse <span id="f-products">74</span> products</a>
     </div>
   </div>
 
@@ -203,7 +192,7 @@
     <div class="sec-head reveal">
       <h2 class="section-title" id="aisles-title">From the footing to the final coat.</h2>
       <div style="display:grid;gap:24px">
-        <p>Twelve aisles of construction, electrical and plumbing supplies. Stock you see here is the stock on our shelves, updated with every sale at the counter.</p>
+        <p><span id="f-aisles">14</span> aisles of construction, electrical and plumbing supplies. Stock you see here is the stock on our shelves, updated with every sale at the counter.</p>
         <div class="row-ctrl"><button class="rc" id="rc-prev" type="button" aria-label="Previous aisles"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><button class="rc" id="rc-next" type="button" aria-label="Next aisles"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button></div>
       </div>
     </div>
@@ -215,7 +204,7 @@
   <div class="container slip-grid">
     <div class="reveal">
       <h2 class="section-title" id="slip-title">Your list, priced before you leave the house.</h2>
-      <p class="sub">Pick a project and slide the size. The slip works out quantities with the same rules our counter uses and prices them from today's shelf. Upload your plan for the exact list.</p>
+      <p class="sub">Pick a project and slide the size.</p>
       <figure class="slip-photo"><img src="assets/img/hero.jpg" alt="A worker in a hard hat cutting formwork on a concrete slab, a tower crane behind" loading="lazy"/><figcaption>Formwork for a slab, the kind of job we price every day</figcaption></figure>
     </div>
 
@@ -232,7 +221,7 @@
       <ul class="slip-lines" id="slip-lines" aria-live="polite"></ul>
       <div class="slip-more" id="slip-more"></div>
       <div class="slip-total"><span>Rough materials total</span><b id="slip-total">₱0</b></div>
-      <div class="slip-cta"><span>Rough preview. Your plan makes it exact.</span><a class="btn btn-primary btn-sm" href="estimate.html" id="slip-link">Get the exact list <span class="arr" aria-hidden="true">→</span></a></div>
+      <div class="slip-cta"><span>Upload your plan to make it exact.</span><a class="btn btn-primary btn-sm" href="estimate.html" id="slip-link">Get the exact list <span class="arr" aria-hidden="true">→</span></a></div>
     </form>
   </div>
 </section>
@@ -241,15 +230,11 @@
   <div class="container why-grid">
     <div class="reveal">
       <h2 class="section-title" id="why-title">Every estimate used to be done by hand.</h2>
-      <blockquote>For thirty years, the owner worked out each customer's material list on paper, one project at a time.</blockquote>
-      <p>Customers bought too little and came back, or bought the wrong size and returned it. Estimate AI does that arithmetic with the same rules our counter uses (12.5 hollow blocks per square meter, about eleven 30×30 tiles, a bag of adhesive for every four and a half) and prices it from live stock.</p>
-      <a class="btn btn-primary" href="estimate.html" style="margin-top:32px">Try it on your project <span class="arr" aria-hidden="true">→</span></a>
+      <p>Customers bought too little and came back, or bought the wrong size and returned it. Estimate AI does that arithmetic with the same rules our counter uses (about eleven 30×30 tiles per square meter, a bag of adhesive for every four and a half) and prices it from live stock.</p>
     </div>
     <div class="ledger reveal" aria-label="The store in numbers">
       <div><b>12.5</b><span>hollow blocks per square meter of wall</span></div>
       <div><b>~40</b><span>customers at the counter every day</span></div>
-      <div><b>1,000</b><span>customers a month</span></div>
-      <div><b>7 days</b><span>notice for bulk orders over ₱50,000</span></div>
     </div>
   </div>
 </section>
@@ -258,7 +243,7 @@
   <div class="container deliver-grid">
     <div class="reveal">
       <h2 class="section-title" id="deliver-title">Delivered on the slot you pick.</h2>
-      <p class="section-sub">Choose a date and a two-hour window at checkout. Fully booked windows are closed so the truck is never overloaded, or skip the truck and pick up at the store for free.</p>
+      <p class="section-sub">Choose a date and a two-hour window at checkout. Fully booked windows are closed so the truck is never overloaded.</p>
       <div class="slots" aria-label="Delivery windows, one already full">
         <span>8:00–10:00</span><span class="full">10:00–12:00</span><span class="pick">12:00–2:00</span><span>2:00–4:00</span>
       </div>
@@ -266,18 +251,16 @@
     <div class="terms-table reveal">
       <div><span>Delivery within Caloocan and nearby</span><b>₱149</b></div>
       <div><span>Orders of ₱5,000 and up</span><b>Free</b></div>
-      <div><span>Store pickup, Bagumbong</span><b>Free</b></div>
+      <div><span>Store pickup, Mon–Sat 8 AM – 6 PM</span><b>Free</b></div>
       <div><span>Bulk orders of ₱50,000 and up</span><b>Book 7 days ahead</b></div>
-      <div><span>Delivery days</span><b>Mon–Sat</b></div>
-      <div><span>Delivery hours</span><b>8 AM – 4 PM</b></div>
-      <div><span>Store hours</span><b>8 AM – 6 PM</b></div>
+      <div><span>Delivery windows, Mon–Sat</span><b>8 AM – 4 PM</b></div>
     </div>
   </div>
 </section>
 
 <section class="sec pay" aria-labelledby="pay-title">
   <div class="container">
-    <div class="sec-head reveal"><h2 class="section-title" id="pay-title">Pay your way. Return what's wrong.</h2><p>Cashless or cash, and a clear process when an item arrives damaged or defective.</p></div>
+    <div class="sec-head reveal"><h2 class="section-title" id="pay-title">Pay your way. Return what's wrong.</h2></div>
     <div class="pay-grid reveal">
       <div class="pay-col"><div class="pay-marks"><i>GCash</i><i>Maya</i></div><h3>Scan and upload</h3><p>Scan the store QR at checkout and upload your screenshot. Our staff confirm the payment before your order is prepared.</p></div>
       <div class="pay-col"><div class="pay-marks"><i>Cash</i></div><h3>Pay on arrival</h3><p>Pay the rider on delivery, or pay at the counter when you pick up. Exact amount appreciated.</p></div>
@@ -288,8 +271,8 @@
 
 <section class="close" aria-labelledby="close-title">
   <div class="container">
-    <div class="reveal"><h2 id="close-title">What are you building this weekend?</h2><p>Get the full list, priced, before you leave the house.</p></div>
-    <div class="reveal" style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-primary" href="estimate.html">Start an estimate <span class="arr" aria-hidden="true">→</span></a><a class="btn btn-outline" href="materials.html">Shop materials</a></div>
+    <div class="reveal"><h2 id="close-title">What are you building this weekend?</h2></div>
+    <div class="reveal"><a class="btn btn-primary" href="estimate.html">Get an estimate <span class="arr" aria-hidden="true">→</span></a></div>
   </div>
 </section>
 </main>
@@ -306,17 +289,21 @@ VH.ready.then(function(){
   const $ = id => document.getElementById(id);
   const products = Catalog.products();
   $('f-products').textContent = products.length;
+  $('f-aisles').textContent = Catalog.categories().length;
 
   /* hero: the six most bought items this month, laid out as specimens */
   const since = Date.now()-30*864e5, sold = {};
   VH.Reports.sales().filter(s=>new Date(s.at)>=since).forEach(s=>s.items.forEach(i=>sold[i.id]=(sold[i.id]||0)+i.qty));
   let best = products.filter(p=>p.stock>0 && sold[p.id]).sort((a,b)=>sold[b.id]-sold[a.id]);
+  /* only say "most bought" when this month's sales back it up */
+  const hasSales = best.length>0;
+  if(!hasSales) $('mosaic').setAttribute('aria-label','In stock now');
   if(best.length<6) best = best.concat(products.filter(p=>p.stock>0 && !best.includes(p)));
   best = best.slice(0,6);
   $('mosaic').innerHTML = best.map((p,i)=>{
     const ph = UI.photoOf(p);
     return `<a class="spec${i===0?' big':''}" href="product.html?id=${p.id}">
-      <span class="tile" data-tile="${UI.tileOf(p.catId)}">${i===0?`<span class="tag-hang">No. 1 this month</span>`:''}${ph?`<img src="${esc(ph)}" alt="" onerror="this.remove()"/>`:''}${Art.cat(p.catId)}</span>
+      <span class="tile" data-tile="${UI.tileOf(p.catId)}">${i===0&&hasSales?`<span class="tag-hang">No. 1 this month</span>`:''}${ph?`<img src="${esc(ph)}" alt="" onerror="this.remove()"/>`:''}${Art.cat(p.catId)}</span>
       <span class="spec-l"><b>${esc(p.name)}</b><span>${peso(p.price)}</span></span></a>`;
   }).join('');
 
@@ -324,7 +311,7 @@ VH.ready.then(function(){
   const row = $('aisle-row');
   row.innerHTML = Catalog.categories().map(c=>{
     const n = products.filter(p=>p.catId===c.id).length;
-    return `<a class="aisle" href="materials.html?cat=${c.id}"><span class="tile" data-tile="${UI.tileOf(c.id)}">${Art.cat(c.id)}<span class="count" aria-label="${n} items">${n}</span></span><span><b>${esc(c.name)}</b><small>${esc(c.desc||'')}</small></span></a>`;
+    return `<a class="aisle" href="products.html?cat=${c.id}"><span class="tile" data-tile="${UI.tileOf(c.id)}">${Art.cat(c.id)}<span class="count" aria-label="${n} items">${n}</span></span><span><b>${esc(c.name)}</b><small>${esc(c.desc||'')}</small></span></a>`;
   }).join('');
   UI.fadeRow(row);
   const step = () => row.querySelector('.aisle').getBoundingClientRect().width + 14;

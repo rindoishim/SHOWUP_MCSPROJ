@@ -360,6 +360,8 @@ html{scrollbar-color:var(--hover-2) transparent}
 
 /* ── RESPONSIVE ── */
 @media (max-width:1180px){.nav-search{display:none}}
+/* a page's own search box (.page-search) stands in for the nav search only while that one is hidden: one search box per screen */
+@media (min-width:1181px){.page-search{display:none}}
 @media (max-width:920px){
   .nav-links,.nav .btn-signin,.nav-user-name{display:none}
   .nav-user{padding:0 4px}
@@ -381,7 +383,7 @@ html{scrollbar-color:var(--hover-2) transparent}
   .p-body{padding:10px 4px 4px}
   .p-name{font-size:15px}
   .p-price{font-size:18px}
-  .p-add{width:38px;height:38px}
+  .p-add{width:40px;height:40px}
   .modal{border-radius:var(--r-lg)}
   .modal-head{padding:18px 16px 10px}.modal-body{padding:6px 16px 18px}.modal-foot{padding:12px 16px}
   .modal-title{font-size:24px}
@@ -455,3 +457,8 @@ html .footer,html .slip-sec,html .pay-col.key{background-image:var(--tex-speck-l
 .staff-bar a{flex-shrink:0;font-weight:700;color:inherit;background:color-mix(in oklch,var(--on-fill) 16%,transparent);padding:6px 12px;border-radius:var(--r-pill,999px);text-decoration:none}
 .staff-bar a:hover{background:color-mix(in oklch,var(--on-fill) 26%,transparent)}
 @media (max-width:640px){.staff-bar{left:12px;right:12px;transform:none;border-radius:var(--r-md,12px);flex-direction:column;align-items:flex-start;gap:8px;font-size:13.5px}}
+/* phones: footer links get a full-size tap area instead of a 20px line */
+@media (max-width:560px){.f-links{gap:0}.f-links a{display:inline-block;padding:10px 0}.footer-bottom a{display:inline-block;padding:10px 0}}
+/* phones: small buttons and quantity steppers keep a 40px tap area */
+@media (max-width:600px){.btn-sm{min-height:40px}.qty-btn{width:40px;min-height:40px}}
+.cart-count[hidden]{display:none}

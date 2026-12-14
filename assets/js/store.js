@@ -291,7 +291,7 @@
     CUSTOMER: 'Customer',
     ADMIN: 'Admin',
     CASHIER: 'Cashier',
-    INVENTORY_STAFF: 'Inventory Staff'
+    INVENTORY_STAFF: 'Inventory staff'
   };
 
   /* Which staff modules each role can open */
@@ -615,9 +615,9 @@
     bySku: sku => Catalog.products().find(p => p.sku === sku),
     category: id => Catalog.categories().find(c => c.id === Number(id)) || { id: 0, name: 'Uncategorized', icon: '', color: 'gray' },
     stockStatus(p) {
-      if (p.stock <= 0) return { key: 'out', label: 'Out of Stock' };
-      if (p.stock <= p.threshold) return { key: 'low', label: 'Low Stock' };
-      return { key: 'in', label: 'In Stock' };
+      if (p.stock <= 0) return { key: 'out', label: 'Out of stock' };
+      if (p.stock <= p.threshold) return { key: 'low', label: 'Low stock' };
+      return { key: 'in', label: 'In stock' };
     },
     /* Change stock and keep an audit trail (who, why, delta) */
     adjustStock(id, delta, reason, by) {
@@ -817,9 +817,9 @@
 
   /* ---------- online orders & deliveries ---------- */
   const ORDER_FLOW = ['pending', 'confirmed', 'preparing', 'out', 'delivered'];
-  const ORDER_LABEL = { unpaid: 'Awaiting Payment', pending: 'Pending Confirmation', confirmed: 'Confirmed', preparing: 'Preparing Items', out: 'Out for Delivery', delivered: 'Delivered', cancelled: 'Cancelled' };
-  const PAY_LABEL = { cod: 'Cash on Delivery', gcash: 'GCash', maya: 'Maya', cash: 'Cash', cop: 'Pay at Pickup' };
-  const PICKUP_LABEL = { out: 'Ready for Pickup', delivered: 'Picked Up' };
+  const ORDER_LABEL = { unpaid: 'Awaiting payment', pending: 'Pending confirmation', confirmed: 'Confirmed', preparing: 'Preparing items', out: 'Out for delivery', delivered: 'Delivered', cancelled: 'Cancelled' };
+  const PAY_LABEL = { cod: 'Cash on delivery', gcash: 'GCash', maya: 'Maya', cash: 'Cash', cop: 'Pay at pickup' };
+  const PICKUP_LABEL = { out: 'Ready for pickup', delivered: 'Picked up' };
   /* Status label that respects the order's method (delivery vs store pickup) */
   const statusLabel = (o, s) => { s = s || o.status; return (o && o.method === 'pickup' && PICKUP_LABEL[s]) || ORDER_LABEL[s]; };
   /* Delivery runs 8 AM to 4 PM only; store pickup can also use the last window before closing (6 PM) */
@@ -971,7 +971,7 @@
        approved replacement -> stock check -> processing (stock reserved) | waiting (Waiting for Stock)
        waiting -> customer may switch to refund at any time; after STOCK_WAIT_DAYS the store refunds
        approved refund -> refunding -> completed */
-  const REP_LABEL = { pending: 'Pending Review', rejected: 'Rejected', waiting: 'Waiting for Stock', processing: 'Replacement Being Prepared', refunding: 'Refund Processing', completed: 'Completed' };
+  const REP_LABEL = { pending: 'Pending review', rejected: 'Rejected', waiting: 'Waiting for stock', processing: 'Replacement being prepared', refunding: 'Refund processing', completed: 'Completed' };
   const Replacements = {
     all: () => read(K.reps, []),
     save: r => write(K.reps, r),

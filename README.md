@@ -25,7 +25,7 @@ Then open http://localhost:8080. The site starts at the sign-in page: customers 
 - `index.html`: entry point, redirects to sign-in
 - `login.html`: sign in, create account, guest browsing, Google/Facebook buttons (placeholders until Supabase Auth)
 - `home.html`: home page with the live estimate slip
-- `materials.html`: catalog with filters, quick view and live stock
+- `products.html`: catalog with filters, quick view and live stock
 - `estimate.html`: Estimate AI. Describe the project, give the area and budget, and optionally add blueprint and spec details. You get a priced bill of materials that you can edit and add to the cart in one click.
 - `cart.html`: cart, delivery or free store pickup, promo codes (`VREYMAR10`, `NEWCUST20`, `FREESHIP`) and checkout. Checkout has a delivery calendar with time slots and fully booked days, plus Cash on Delivery, GCash QR or Maya QR with a proof-of-payment upload. Bulk orders of ₱50k+ have a 7-day lead time.
 - `account.html`: order tracking, cancel or reorder, replacement requests (eligibility check, quotation, wait-or-refund choice), profile and password

@@ -25,17 +25,16 @@
 
   const LINKS = [
     ['home', 'home.html', 'Home'],
-    ['materials', 'materials.html', 'Materials'],
+    ['products', 'products.html', 'Products'],
     ['estimate', 'estimate.html', 'Estimate AI'],
-    ['cart', 'cart.html', 'My Cart'],
-    ['about', 'about.html', 'About Us']
+    ['about', 'about.html', 'About us']
   ];
 
   function renderNav() {
     const user = Auth.current();
-    const links = LINKS.filter(l => !(staff && l[0] === 'cart')).map(([k, href, label]) => `<a class="nav-link${page === k ? ' active' : ''}" href="${href}">${label}</a>`).join('');
+    const links = LINKS.map(([k, href, label]) => `<a class="nav-link${page === k ? ' active' : ''}" href="${href}">${label}</a>`).join('');
     const userHtml = user ? `
-      <div class="nav-user" id="nav-user" tabindex="0" role="button" aria-haspopup="true">
+      <div class="nav-user" id="nav-user" tabindex="0" role="button" aria-haspopup="true" aria-expanded="false" aria-label="Account menu">
         <div class="avatar">${esc(Auth.initials(user))}</div>
         <span class="nav-user-name">${esc(user.first)}</span>
         <div class="user-menu" id="user-menu">
@@ -45,7 +44,7 @@
           <a href="account.html#replacements">Replacements</a>`}
           <button class="danger" id="nav-logout">Sign out</button>
         </div>
-      </div>` : `<a class="btn-signin" href="login.html">Sign In</a>`;
+      </div>` : `<a class="btn-signin" href="login.html">Sign in</a>`;
 
     const nav = document.createElement('nav');
     nav.className = 'nav';
@@ -55,26 +54,33 @@
         <div class="nav-logo-text">Vreymar<small>Hardware</small></div>
       </a>
       <div class="nav-links">${links}</div>
-      <form class="nav-search" action="materials.html" role="search">
-        ${ICON.search}<input type="search" name="q" placeholder="Search materials…" aria-label="Search materials" value="${esc(new URLSearchParams(location.search).get('q') || '')}"/>
+      <form class="nav-search" action="products.html" role="search">
+        ${ICON.search}<input type="search" name="q" placeholder="Search products…" aria-label="Search products" value="${esc(new URLSearchParams(location.search).get('q') || '')}"/>
       </form>
       ${themeBtn()}
       ${staff ? '' : `<a class="nav-icon-btn" href="cart.html" aria-label="Cart">${ICON.cart}<span class="cart-count" id="cart-badge">0</span></a>`}
       ${userHtml}
-      <button class="nav-burger" id="nav-burger" aria-label="Open menu">${ICON.menu}</button>`;
+      <button class="nav-burger" id="nav-burger" aria-label="Menu" aria-expanded="false" aria-controls="nav-drawer">${ICON.menu}</button>`;
     document.body.prepend(nav);
 
     const drawer = document.createElement('div');
     drawer.className = 'nav-drawer'; drawer.id = 'nav-drawer';
-    drawer.innerHTML = LINKS.filter(l => !(staff && l[0] === 'cart')).map(([k, href, label]) => `<a class="${page === k ? 'active' : ''}" href="${href}">${label}</a>`).join('') +
-      (user ? `${staff ? '<a href="admin/index.html">Staff Portal</a>' : '<a href="account.html">My Account</a>'}<a href="#" id="drawer-logout" style="color:var(--danger)">Sign Out</a>` : '<a href="login.html">Sign In / Create Account</a>');
+    drawer.innerHTML = LINKS.map(([k, href, label]) => `<a class="${page === k ? 'active' : ''}" href="${href}">${label}</a>`).join('') +
+      (user ? `${staff ? '<a href="admin/index.html">Staff portal</a>' : '<a href="account.html">My account</a>'}<a href="#" id="drawer-logout" style="color:var(--danger)">Sign out</a>` : '<a href="login.html">Sign in</a>');
     nav.after(drawer);
 
-    document.getElementById('nav-burger').onclick = () => drawer.classList.toggle('open');
+    const burger = document.getElementById('nav-burger');
+    burger.onclick = () => burger.setAttribute('aria-expanded', drawer.classList.toggle('open'));
     const nu = document.getElementById('nav-user');
     if (nu) {
-      nu.addEventListener('click', e => { if (!e.target.closest('.user-menu')) document.getElementById('user-menu').classList.toggle('open'); });
-      document.addEventListener('click', e => { if (!e.target.closest('#nav-user')) document.getElementById('user-menu').classList.remove('open'); });
+      const um = document.getElementById('user-menu');
+      const setMenu = open => { um.classList.toggle('open', open); nu.setAttribute('aria-expanded', open); };
+      nu.addEventListener('click', e => { if (!e.target.closest('.user-menu')) setMenu(!um.classList.contains('open')); });
+      nu.addEventListener('keydown', e => {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target === nu) { e.preventDefault(); setMenu(!um.classList.contains('open')); if (um.classList.contains('open')) { const first = um.querySelector('a,button'); if (first) first.focus(); } }
+        if (e.key === 'Escape') { setMenu(false); nu.focus(); }
+      });
+      document.addEventListener('click', e => { if (!e.target.closest('#nav-user')) setMenu(false); });
     }
     const out = () => { Auth.logout(); location.href = 'login.html'; };
     const lo = document.getElementById('nav-logout'); if (lo) lo.onclick = out;
@@ -89,7 +95,9 @@
 
   function syncBadge(bump) {
     const b = document.getElementById('cart-badge'); if (!b) return;
-    b.textContent = Cart.count();
+    const n = Cart.count();
+    b.textContent = n; b.hidden = !n; // an empty cart shows no badge
+    b.closest('a').setAttribute('aria-label', n ? 'Cart, ' + n + (n === 1 ? ' item' : ' items') : 'Cart');
     if (bump) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
   }
   document.addEventListener('vh:cart', () => syncBadge(true));
@@ -106,18 +114,18 @@
             <h4>Vreymar Hardware</h4><p class="f-desc">Construction, electrical, and plumbing supplies for homeowners and contractors in Bagumbong, Caloocan City, serving the community for over 30 years.</p>
           </div>
           <div><h4>Shop</h4><ul class="f-links">
-            <li><a href="materials.html">All Materials</a></li>
-            <li><a href="materials.html?cat=9">Masonry & Steel</a></li>
-            <li><a href="materials.html?cat=4">Electrical</a></li>
-            <li><a href="materials.html?cat=5">Plumbing</a></li>
+            <li><a href="products.html">All products</a></li>
+            <li><a href="products.html?cat=9">Masonry & Steel</a></li>
+            <li><a href="products.html?cat=4">Electrical</a></li>
+            <li><a href="products.html?cat=5">Plumbing</a></li>
             <li><a href="estimate.html">Estimate AI</a></li></ul></div>
           <div><h4>Account</h4><ul class="f-links">
-            <li><a href="account.html">My Account</a></li>
-            <li><a href="account.html#orders">Track Orders</a></li>
-            <li><a href="account.html#replacements">Returns & Replacements</a></li>
-            <li><a href="about.html#policy">Return Policy</a></li>
+            <li><a href="account.html">My account</a></li>
+            <li><a href="account.html#orders">My orders</a></li>
+            <li><a href="account.html#replacements">Replacements</a></li>
+            <li><a href="about.html#policy">Return policy</a></li>
             <li><a href="about.html#terms">Terms & Conditions</a></li></ul></div>
-          <div><h4>Visit Us</h4><div class="f-contact">
+          <div><h4>Visit us</h4><div class="f-contact">
             <div>${esc(S.address)}</div>
             <div><strong>${esc(S.phone)}</strong> · ${esc(S.mobile)}</div>
             <div>${esc(S.email)}</div>
@@ -126,7 +134,7 @@
         <div class="f-name" aria-hidden="true">Vreymar<span>.</span></div>
         <div class="footer-bottom">
           <span>© ${new Date().getFullYear()} Vreymar Hardware. All rights reserved.</span>
-          <span><a href="about.html#terms">Terms</a> · <a href="about.html#policy">Return Policy</a> · <a href="admin/index.html">Staff Portal</a></span>
+          <a href="admin/index.html">Staff portal</a>
         </div>
       </div>`;
     document.body.appendChild(f);

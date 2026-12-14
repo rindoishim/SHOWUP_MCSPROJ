@@ -14,16 +14,11 @@
     store: I('<path d="M3 9l2-5h14l2 5M3 9h18v11H3zM9 20v-6h6v6"/>')
   };
   const MODULES = [
-    { sec: 'Overview' },
     { key: 'dashboard', href: 'index.html', icon: IC.dash, label: 'Dashboard' },
-    { sec: 'Operations' },
     { key: 'pos', href: 'pos.html', icon: IC.pos, label: 'Point of sale' },
     { key: 'orders', href: 'orders.html', icon: IC.orders, label: 'Orders & deliveries', badge: () => Orders.all().filter(o => o.status === 'pending').length + Replacements.all().filter(r => r.status === 'pending').length },
-    { sec: 'Inventory' },
     { key: 'inventory', href: 'inventory.html', icon: IC.inv, label: 'Products & stock', badge: () => Catalog.products().filter(p => p.stock <= p.threshold).length },
-    { sec: 'Analytics' },
     { key: 'reports', href: 'reports.html', icon: IC.rep, label: 'Reports' },
-    { sec: 'Administration' },
     { key: 'users', href: 'users.html', icon: IC.users, label: 'Manage users' }
   ];
 
@@ -33,31 +28,49 @@
     const t = document.createElement('div'); t.className = 'toast' + (type ? ' ' + type : ''); t.textContent = msg; w.appendChild(t);
     setTimeout(() => t.remove(), 3000);
   }
-  function openModal(id) { document.getElementById(id).classList.add('open'); }
-  function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+  /* Dialogs: opening one moves keyboard focus into it (a [data-autofocus] control, else the first field, else the close button);
+     closing it hands focus back to whatever opened it */
+  const openers = new Map(), onClose = new Map();
+  function openModal(id) {
+    const m = document.getElementById(id); if (m.classList.contains('open')) return;
+    openers.set(m, document.activeElement);
+    m.classList.add('open');
+    const f = m.querySelector('[data-autofocus]') || m.querySelector('.modal-body input:not([type=hidden]):not(:disabled),.modal-body select:not(:disabled),.modal-body textarea:not(:disabled)') || m.querySelector('.modal-x');
+    if (f) f.focus();
+  }
+  function closeModal(id) {
+    const m = typeof id === 'string' ? document.getElementById(id) : id; if (!m || !m.classList.contains('open')) return;
+    m.classList.remove('open');
+    const o = openers.get(m); openers.delete(m);
+    const a = document.activeElement; // inside the dialog, or nowhere after a click on the backdrop
+    if (o && o.isConnected && (!a || a === document.body || m.contains(a))) o.focus();
+    const f = onClose.get(m); if (f) { onClose.delete(m); f(); }
+  }
   document.addEventListener('click', e => {
-    if (e.target.classList && e.target.classList.contains('modal-overlay')) e.target.classList.remove('open');
+    if (e.target.classList && e.target.classList.contains('modal-overlay')) closeModal(e.target);
     const c = e.target.closest && e.target.closest('[data-close]'); if (c) closeModal(c.dataset.close);
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = [...document.querySelectorAll('.modal-overlay.open')].pop(); if (m) m.classList.remove('open'); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = [...document.querySelectorAll('.modal-overlay.open')].pop(); if (m) closeModal(m); } });
 
-  /* Confirm dialog that returns a Promise<boolean> */
-  function confirmDlg(title, msg, okLabel, danger) {
+  /* Confirm dialog that returns a Promise<boolean>. With info set it is a plain notice: one button, no Cancel. */
+  function confirmDlg(title, msg, okLabel, danger, info) {
     return new Promise(res => {
       let m = document.getElementById('confirm-dlg');
       if (!m) {
         m = document.createElement('div'); m.className = 'modal-overlay'; m.id = 'confirm-dlg';
-        m.innerHTML = `<div class="modal" style="width:400px"><div class="modal-body" style="text-align:center;padding:28px">
-          <div style="font-size:34px;margin-bottom:8px" id="cf-ic"></div><div class="modal-title" id="cf-t"></div>
+        m.innerHTML = `<div class="modal" style="width:400px" role="alertdialog" aria-modal="true" aria-labelledby="cf-t" aria-describedby="cf-m"><div class="modal-body" style="text-align:center;padding:28px">
+          <div class="modal-title" id="cf-t"></div>
           <p class="muted" style="font-size:13.5px;margin:8px 0 20px;line-height:1.55" id="cf-m"></p>
           <div style="display:flex;gap:10px;justify-content:center"><button class="btn btn-ghost" id="cf-no">Cancel</button><button class="btn" id="cf-ok"></button></div></div></div>`;
         document.body.appendChild(m);
       }
-      m.querySelector('#cf-ic').style.display = 'none';
       m.querySelector('#cf-t').textContent = title; m.querySelector('#cf-m').textContent = msg;
+      m.querySelector('#cf-no').style.display = info ? 'none' : '';
       const ok = m.querySelector('#cf-ok'); ok.textContent = okLabel || 'Confirm'; ok.className = 'btn ' + (danger ? 'btn-danger' : 'btn-primary');
-      const done = v => { m.classList.remove('open'); res(v); };
+      const done = v => { onClose.delete(m); closeModal(m); res(v); };
       ok.onclick = () => done(true); m.querySelector('#cf-no').onclick = () => done(false);
+      onClose.set(m, () => res(false)); // Escape or a click outside counts as Cancel
+      openers.set(m, document.activeElement);
       m.classList.add('open'); ok.focus();
     });
   }
@@ -72,34 +85,35 @@
     }
     const allowed = ACCESS[user.role] || [];
 
-    // sidebar
-    let nav = '', pendingSec = null;
+    // sidebar: the modules this role can open, then the storefront link at the bottom
+    let nav = '';
     MODULES.forEach(m => {
-      if (m.sec) { pendingSec = m.sec; return; }
       if (!allowed.includes(m.key)) return;
-      if (pendingSec) { nav += `<div class="sb-sec">${pendingSec}</div>`; pendingSec = null; }
       const b = m.badge ? m.badge() : 0;
-      nav += `<a class="sb-item${m.key === moduleKey ? ' on' : ''}" href="${m.href}" data-mod="${m.key}"><span class="ni">${m.icon}</span>${m.label}${b ? `<span class="sb-badge">${b}</span>` : ''}</a>`;
+      nav += `<a class="sb-item${m.key === moduleKey ? ' on' : ''}" href="${m.href}" data-mod="${m.key}"${m.key === moduleKey ? ' aria-current="page"' : ''}><span class="ni">${m.icon}</span>${m.label}${b ? `<span class="sb-badge">${b}</span>` : ''}</a>`;
     });
     const sb = document.createElement('nav'); sb.id = 'sidebar';
     sb.innerHTML = `<a class="sb-logo" href="index.html"><div class="sb-mark" aria-hidden="true">V</div><div><div class="sb-name">Vreymar</div><div class="sb-sub">Staff portal</div></div></a>
-      <div class="sb-nav">${nav}<div class="sb-sec">Storefront</div><a class="sb-item" href="../home.html" target="_blank" rel="noopener"><span class="ni">${IC.store}</span>View online store</a></div>
+      <div class="sb-nav">${nav}<div class="sb-gap"></div><a class="sb-item" href="../home.html" target="_blank" rel="noopener"><span class="ni">${IC.store}</span>View online store</a></div>
       <div class="sb-foot"><span>v1.0</span><span id="sb-clock"></span></div>`;
     document.body.prepend(sb);
 
     const tb = document.createElement('header'); tb.id = 'topbar';
     tb.innerHTML = `<div class="tb-left"><button class="burger" id="burger" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>${document.querySelector('main h1') ? `<span class="page-title">${esc(title)}</span>` : `<h1 class="page-title">${esc(title)}</h1>`}</div>
       <div class="tb-right"><span id="tb-extra" style="display:flex;gap:8px"></span><span class="chip">Main store · Bagumbong</span><button class="theme-btn" type="button" data-theme-toggle aria-label="Switch colour theme"><span class="ic-swap ic-moon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z"/></svg></span><span class="ic-swap ic-sun"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></span></button>
-        <div class="tb-user" id="tb-user" tabindex="0"><div class="avatar">${esc(Auth.initials(user))}</div><div><div class="tb-uname">${esc(Auth.fullName(user))}</div><div class="tb-urole">${ROLES[user.role]}</div></div>
-          <div class="tb-menu" id="tb-menu"><a href="../account.html#profile">My profile</a><a href="../home.html">Online store</a><button id="tb-logout" style="color:var(--danger)">Sign out</button></div></div></div>`;
+        <div class="tb-user" id="tb-user"><button type="button" class="tb-user-btn" id="tb-user-btn" aria-haspopup="true" aria-expanded="false" aria-controls="tb-menu" aria-label="Account: ${esc(Auth.fullName(user))}, ${ROLES[user.role]}"><span class="avatar" aria-hidden="true">${esc(Auth.initials(user))}</span><span><span class="tb-uname">${esc(Auth.fullName(user))}</span><span class="tb-urole">${ROLES[user.role]}</span></span></button>
+          <div class="tb-menu" id="tb-menu"><button type="button" id="tb-logout" style="color:var(--danger)">Sign out</button></div></div></div>`;
     sb.after(tb);
 
     document.getElementById('burger').onclick = () => document.body.classList.toggle('sb-open');
+    const ub = document.getElementById('tb-user-btn'), menu = document.getElementById('tb-menu');
+    const setMenu = open => { menu.classList.toggle('open', open); ub.setAttribute('aria-expanded', open ? 'true' : 'false'); };
+    ub.onclick = () => setMenu(!menu.classList.contains('open'));
     document.addEventListener('click', e => {
       if (document.body.classList.contains('sb-open') && !e.target.closest('#sidebar') && !e.target.closest('#burger')) document.body.classList.remove('sb-open');
-      if (!e.target.closest('#tb-user')) document.getElementById('tb-menu').classList.remove('open');
+      if (!e.target.closest('#tb-user')) setMenu(false);
     });
-    document.getElementById('tb-user').onclick = e => { if (!e.target.closest('.tb-menu')) document.getElementById('tb-menu').classList.toggle('open'); };
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && menu.classList.contains('open')) { setMenu(false); ub.focus(); } });
     document.getElementById('tb-logout').onclick = () => { Auth.logout(); location.href = '../login.html'; };
     const clock = () => { const el = document.getElementById('sb-clock'); if (el) el.textContent = new Date().toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' }); };
     clock(); setInterval(clock, 15000);
@@ -108,6 +122,8 @@
       document.getElementById('main').innerHTML = `<div class="noaccess"><h2>No access</h2><p class="muted">Your role (${ROLES[user.role]}) can't open this module. Ask an Admin if you need access.</p><a class="btn btn-primary" href="index.html" style="margin-top:16px">Back to dashboard</a></div>`;
       return null;
     }
+    // on a phone the last tab can sit past the edge: fade that edge so it reads as "more this way"
+    document.querySelectorAll('#main .tabs').forEach(fadeRow);
     return user;
   }
 

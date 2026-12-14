@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Manage Users | Vreymar Staff Portal</title>
+<title>Manage users | Vreymar staff portal</title>
 <link rel="preconnect" href="https://api.fontshare.com"/>
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin/>
 <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet"/>
@@ -15,28 +15,28 @@
   <div class="stats" id="stats"></div>
   <div class="toolbar">
     <div class="search"><span></span><input class="input" id="q" placeholder="Search name, email, username…" aria-label="Search users"/></div>
-    <select class="select auto" id="f-role" aria-label="Filter by role"><option value="">All roles</option><option value="CUSTOMER">Customer</option><option value="CASHIER">Cashier</option><option value="INVENTORY_STAFF">Inventory Staff</option><option value="ADMIN">Admin</option></select>
+    <select class="select auto" id="f-role" aria-label="Filter by role"></select>
     <button class="btn btn-primary" id="add">Create staff account</button>
   </div>
   <div class="card"><div class="tbl-wrap"><table>
     <thead><tr><th class="l">User</th><th>Username</th><th>Role</th><th>Contact</th><th>Orders</th><th>Joined</th><th style="width:250px">Actions</th></tr></thead>
     <tbody id="tbody"></tbody></table></div></div>
   <div class="card" style="margin-top:16px"><div class="card-head"><span class="card-title">Role permissions</span></div><div class="tbl-wrap"><table>
-    <thead><tr><th>Module</th><th>Admin</th><th>Cashier</th><th>Inventory Staff</th><th>Customer</th></tr></thead><tbody id="perm"></tbody></table></div></div>
+    <thead><tr id="perm-head"></tr></thead><tbody id="perm"></tbody></table></div></div>
 </main>
 
-<div class="modal-overlay" id="um"><div class="modal" style="width:560px">
-  <div class="modal-head"><span class="modal-title" id="um-t">Create staff account</span><button class="modal-x" data-close="um">✕</button></div>
+<div class="modal-overlay" id="um"><div class="modal" style="width:560px" role="dialog" aria-modal="true" aria-labelledby="um-t">
+  <div class="modal-head"><span class="modal-title" id="um-t">Create staff account</span><button class="modal-x" data-close="um" aria-label="Close">✕</button></div>
   <div class="modal-body"><div class="form-grid">
     <div><label class="label" for="u-first">First name *</label><input class="input" id="u-first"/></div>
     <div><label class="label" for="u-last">Last name *</label><input class="input" id="u-last"/></div>
     <div><label class="label" for="u-email">Email *</label><input class="input" id="u-email" type="email"/></div>
     <div><label class="label" for="u-user">Username *</label><input class="input" id="u-user"/></div>
     <div><label class="label" for="u-phone">Contact number</label><input class="input" id="u-phone" placeholder="09XXXXXXXXX"/></div>
-    <div><label class="label" for="u-role">Role</label><select class="select" id="u-role"><option value="CASHIER">Cashier</option><option value="INVENTORY_STAFF">Inventory Staff</option><option value="ADMIN">Admin</option><option value="CUSTOMER">Customer</option></select></div>
-    <div><label class="label" for="u-pw">Temporary password</label><input class="input" id="u-pw" type="text" autocomplete="new-password"/><div class="hint" id="pw-hint">At least 8 characters. Share it with the employee privately.</div></div>
+    <div><label class="label" for="u-role">Role</label><select class="select" id="u-role"></select></div>
+    <div id="pw-row"><label class="label" for="u-pw">Temporary password</label><input class="input" id="u-pw" type="text" autocomplete="new-password"/><div class="hint">At least 8 characters. Share it with the employee privately.</div></div>
   </div></div>
-  <div class="modal-foot"><button class="btn btn-ghost" data-close="um">Cancel</button><button class="btn btn-primary" id="um-save">Save user</button></div>
+  <div class="modal-foot"><button class="btn btn-ghost" data-close="um">Cancel</button><button class="btn btn-primary" id="um-save">Create account</button></div>
 </div></div>
 
 <script src="../assets/js/db-config.js"></script>
@@ -45,11 +45,17 @@
 <script src="../assets/js/admin.js"></script>
 <script>
 VH.ready.then(function(){
-  const user = Admin.init('users','Manage Users'); if(!user) return;
+  const user = Admin.init('users','Manage users'); if(!user) return;
   const {Auth, Orders, ROLES, ACCESS, esc, fmtDate} = VH;
   const $ = id => document.getElementById(id);
   const RB = {ADMIN:'b-purple',CASHIER:'b-blue',INVENTORY_STAFF:'b-indigo',CUSTOMER:'b-gray'};
   let editId = null;
+  // role names come from one place (VH.ROLES), so the filter, the form, the badges and the permission table always match
+  const roleOpts = keys => keys.map(k=>`<option value="${k}">${esc(ROLES[k])}</option>`).join('');
+  $('f-role').innerHTML = '<option value="">All roles</option>' + roleOpts(['CUSTOMER','CASHIER','INVENTORY_STAFF','ADMIN']);
+  $('u-role').innerHTML = roleOpts(['CASHIER','INVENTORY_STAFF','ADMIN','CUSTOMER']);
+  const PERM_ROLES = ['ADMIN','CASHIER','INVENTORY_STAFF','CUSTOMER'];
+  $('perm-head').innerHTML = '<th>Module</th>' + PERM_ROLES.map(k=>`<th>${esc(ROLES[k])}</th>`).join('');
 
   function render(){
     const us = Auth.users();
@@ -67,9 +73,9 @@ VH.ready.then(function(){
       <td class="muted">${esc(u.contact||'-')}</td>
       <td>${u.role==='CUSTOMER'?Orders.byUser(u.id).length:'-'}</td><td class="muted" style="font-size:12.5px">${fmtDate(u.createdAt)}</td>
       <td><button class="icon-btn" data-edit="${u.id}" title="Edit">Edit</button> <button class="icon-btn" data-reset="${u.id}" title="Reset password">Reset password</button>${u.id===user.id?'':` <button class="icon-btn" data-status="${u.id}" style="${off(u)?'':'color:var(--danger)'}">${off(u)?'Reactivate':'Deactivate'}</button>`}</td></tr>`).join('') : '<tr><td colspan="7" class="empty">No users match.</td></tr>';
-    const mods = [['dashboard','Dashboard'],['pos','Point of Sale'],['inventory','Inventory'],['orders','Orders, deliveries & replacements'],['reports','Reports'],['users','Manage users']];
+    const mods = [['dashboard','Dashboard'],['pos','Point of sale'],['inventory','Products & stock'],['orders','Orders, deliveries & replacements'],['reports','Reports'],['users','Manage users']];
     const yes = '<span style="color:var(--success);font-weight:600">✓</span>', no = '<span class="muted">-</span>';
-    $('perm').innerHTML = mods.map(([k,l])=>`<tr><td><b>${l}</b></td>${['ADMIN','CASHIER','INVENTORY_STAFF','CUSTOMER'].map(r=>`<td>${ACCESS[r].includes(k)?yes:no}</td>`).join('')}</tr>`).join('') +
+    $('perm').innerHTML = mods.map(([k,l])=>`<tr><td><b>${l}</b></td>${PERM_ROLES.map(r=>`<td>${ACCESS[r].includes(k)?yes:no}</td>`).join('')}</tr>`).join('') +
       `<tr><td><b>Browse the online store, Estimate AI</b></td><td>${yes}</td><td>${yes}</td><td>${yes}</td><td>${yes}</td></tr>` +
       `<tr><td><b>Cart, checkout, own orders & requests</b></td><td>${no}</td><td>${no}</td><td>${no}</td><td>${yes}</td></tr>`;
   }
@@ -78,10 +84,11 @@ VH.ready.then(function(){
   const genPw = ()=>'Vh@'+Math.random().toString(36).slice(2,8)+Math.floor(Math.random()*90+10);
   function open(id){
     editId = id||null; const u = id?Auth.users().find(x=>x.id===id):null;
-    $('um-t').textContent = u?'Edit user':'Create staff account';
+    $('um-t').textContent = u?'Edit user':'Create staff account'; $('um-save').textContent = u?'Save changes':'Create account';
     $('u-first').value=u?u.first:''; $('u-last').value=u?u.last:''; $('u-email').value=u?u.email:''; $('u-user').value=u?u.username:'';
     $('u-phone').value=u?u.contact||'':''; $('u-role').value=u?u.role:'CASHIER';
-    $('u-pw').value = u?'':genPw(); $('pw-hint').textContent = u?'Leave blank to keep the current password.':'At least 8 characters. Share it with the employee privately.';
+    // a new account gets a temporary password here; an existing one uses Reset password in the list
+    $('u-pw').value = u?'':genPw(); $('pw-row').style.display = u?'none':'';
     const self = u && u.id===user.id; $('u-role').disabled = self;
     Admin.openModal('um');
   }
@@ -114,7 +121,7 @@ VH.ready.then(function(){
       Auth.update(u.id,{status:on?'ACTIVE':'INACTIVE'}); Admin.toast(Auth.fullName(u)+(on?' can sign in again.':' is deactivated.'), on?'success':'danger'); render(); return; }
     if(ed) open(+ed.dataset.edit);
     if(rs){ const u=Auth.users().find(x=>x.id===+rs.dataset.reset); if(!await Admin.confirm('Reset password for '+Auth.fullName(u)+'?','A new temporary password will be generated and shown once.','Reset')) return;
-      const pw=genPw(); Auth.update(u.id,{password:pw}); await Admin.confirm('Temporary password','New password for '+u.username+': '+pw+'. Share it privately and ask them to change it.','Done'); }
+      const pw=genPw(); Auth.update(u.id,{password:pw}); await Admin.confirm('Temporary password','New password for '+u.username+': '+pw+'. Share it privately and ask them to change it.','Done',false,true); }
   };
   render();
 });

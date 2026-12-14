@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>My Cart | Vreymar Hardware</title>
+<title>My cart | Vreymar Hardware</title>
 <link rel="preconnect" href="https://api.fontshare.com"/>
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin/>
 <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet"/>
@@ -104,6 +104,7 @@
 .terms a{color:var(--ink);font-weight:500}
 .co-sum{background:var(--sunken);border-radius:var(--r-md);padding:14px 16px;margin-bottom:18px;font-size:15px}
 .co-sum div{display:flex;justify-content:space-between;padding:3px 0;font-variant-numeric:tabular-nums}
+#co-sub:empty{display:none}
 .success{padding:4px 0}
 .success h3{font-size:36px;font-weight:600;line-height:1;letter-spacing:-.045em}
 .success .ref{font-size:17px;margin:12px 0 14px}
@@ -129,8 +130,8 @@
 
 <header class="page-header"><div class="container">
   <div>
-  <h1 class="page-title">My cart</h1><p class="page-sub" id="hdr-sub">0 items</p></div>
-  <a class="btn btn-outline" href="materials.html">Continue shopping</a>
+  <h1 class="page-title">My cart</h1></div>
+  <a class="btn btn-outline" href="products.html" id="hdr-shop">Continue shopping</a>
 </div></header>
 
 <div class="container layout">
@@ -139,7 +140,7 @@
       <div class="st on">Cart</div><div class="st" id="st-2">Delivery or pickup</div><div class="st" id="st-3">Payment</div><div class="st" id="st-4">Confirmation</div>
     </div>
     <section class="card" style="margin-bottom:4px" aria-labelledby="items-t">
-      <div class="card-head"><div><h2 class="card-title" id="items-t">What you're buying</h2><div class="hint" id="item-count" style="margin-top:4px">0 items</div></div><button class="btn btn-sm btn-danger" id="clear-all">Clear all</button></div>
+      <div class="card-head"><h2 class="card-title" id="items-t">What you're buying</h2><button class="btn btn-sm btn-danger" id="clear-all">Clear all</button></div>
       <div id="cart-body"></div>
     </section>
     <section class="card" id="method-card" style="margin-bottom:4px" aria-labelledby="method-t"><div class="card-body">
@@ -151,7 +152,7 @@
     </div></section>
     <section class="card" id="promo-card" aria-labelledby="promo-t"><div class="card-body">
       <h2 class="sec-t" id="promo-t">Promo code</h2>
-      <div class="promo-row"><input class="input" id="promo" placeholder="VREYMAR10" maxlength="20" aria-label="Promo code" aria-describedby="promo-msg"/><button class="btn btn-primary" id="apply-promo">Apply</button></div>
+      <div class="promo-row"><input class="input" id="promo" placeholder="VREYMAR10" maxlength="20" aria-label="Promo code" aria-describedby="promo-msg"/><button class="btn btn-outline" id="apply-promo">Apply</button></div>
       <div class="promo-msg" id="promo-msg"></div>
       <div class="hint" style="margin-top:8px">Try VREYMAR10, NEWCUST20 or FREESHIP.</div>
     </div></section>
@@ -161,13 +162,12 @@
     <div class="card-body">
       <h2 class="card-title" id="sum-t" style="font-size:34px;margin-bottom:16px">What you'll pay</h2>
       <div class="free-bar" id="free-bar"></div>
-      <div class="sr"><span>Subtotal (<span id="s-count">0</span> items)</span><b id="s-sub">₱0.00</b></div>
+      <div class="sr"><span>Subtotal (<span id="s-count">0 items</span>)</span><b id="s-sub">₱0.00</b></div>
       <div class="sr" id="s-promo-row" style="display:none"><span>Promo <span id="s-promo-l"></span></span><b class="red" id="s-promo">-₱0.00</b></div>
       <div class="sr"><span id="s-fee-l">Delivery</span><b id="s-fee">₱0.00</b></div>
       <div class="sr"><span>VAT (12%)</span><b id="s-vat">₱0.00</b></div>
       <div class="stotal"><span>Total</span><b id="s-total">₱0.00</b></div>
       <button class="btn btn-accent btn-block" id="checkout" style="min-height:56px;font-size:18px">Proceed to checkout</button>
-      <a class="btn btn-outline btn-block" href="estimate.html" style="margin-top:8px">Estimate a project instead</a>
       <p class="avail-note">If an item runs out before we prepare your order, we'll call you to choose: wait for restock, take a similar item, or get a refund for it. <a href="about.html#terms">Terms</a></p>
     </div>
   </aside>
@@ -256,14 +256,12 @@ VH.ready.then(function(){
   function render(rows){
     if(rows===false) return renderSummary();
     const t = totals();
-    const n = t.lines.reduce((a,l)=>a+l.qty,0);
-    $('hdr-sub').textContent = n ? n+' item'+(n!==1?'s':'')+' ready to order' : 'Nothing here yet';
-    $('item-count').textContent = t.lines.length+' product'+(t.lines.length!==1?'s':'')+' · '+n+' units';
-    $('clear-all').style.display = t.lines.length?'':'none';
+    /* the count lives in the summary ("Subtotal (n items)"); an empty cart offers its own "Shop products" */
+    $('clear-all').style.display = $('hdr-shop').style.display = t.lines.length?'':'none';
     $('promo-card').style.display = $('method-card').style.display = t.lines.length?'':'none';
     document.querySelectorAll('.method').forEach(b=>b.setAttribute('aria-pressed', b.dataset.method===method));
     if(!t.lines.length){
-      $('cart-body').innerHTML = `<div class="empty" style="background:var(--paper)"><div class="empty-icon">${Art.cat(9)}</div><div class="empty-title">Your cart is empty</div><p style="margin-bottom:20px;font-size:17px">Browse the catalog, or let Estimate AI build your material list.</p><a class="btn btn-primary" href="materials.html">Shop materials</a> <a class="btn btn-outline" href="estimate.html">Get an estimate</a></div>`;
+      $('cart-body').innerHTML = `<div class="empty" style="background:var(--paper)"><div class="empty-icon">${Art.cat(9)}</div><div class="empty-title">Your cart is empty</div><p style="margin-bottom:20px;font-size:17px">Browse the catalog, or let Estimate AI build your material list.</p><a class="btn btn-primary" href="products.html">Shop products</a> <a class="btn btn-outline" href="estimate.html">Get an estimate</a></div>`;
     } else {
       $('cart-body').innerHTML = t.lines.map(l=>`<div class="ci">
           <div class="ci-img" data-tile="${UI.tileOf(l.homeCatId||l.catId)}">${(ph=>ph?`<img src="${esc(ph)}" alt="" loading="lazy" onerror="this.remove()"/>`:'')(UI.photoOf(l))}${Art.cat(l.homeCatId||l.catId)}</div>
@@ -279,9 +277,7 @@ VH.ready.then(function(){
   function renderSummary(){
     const t = totals();
     const n = t.lines.reduce((a,l)=>a+l.qty,0);
-    $('hdr-sub').textContent = n ? n+' item'+(n!==1?'s':'')+' ready to order' : 'Nothing here yet';
-    $('item-count').textContent = t.lines.length+' product'+(t.lines.length!==1?'s':'')+' · '+n+' units';
-    $('s-count').textContent = n;
+    $('s-count').textContent = n+' item'+(n!==1?'s':'');
     $('s-sub').textContent = peso(t.subtotal);
     $('s-promo-row').style.display = t.promo?'flex':'none';
     $('s-promo-l').textContent = t.promo?'('+promo+')':'';
@@ -347,7 +343,7 @@ VH.ready.then(function(){
     if(bad){ UI.toast(bad.name+' exceeds available stock ('+bad.stock+').','danger'); return; }
     $('co-form').style.display='block'; $('co-done').style.display='none'; $('co-foot').style.display='flex';
     $('co-title').textContent = pickup() ? 'Checkout · store pickup' : 'Checkout · delivery';
-    $('co-sub').textContent = pickup() ? 'Your details, pickup time and payment' : 'Your details, delivery slot and payment';
+    $('co-sub').textContent = '';
     $('addr-block').style.display = pickup() ? 'none' : '';
     $('co-notes-l').textContent = pickup() ? 'Notes for the counter (optional)' : 'Notes for the rider (optional)';
     $('co-notes').placeholder = pickup() ? 'Who will pick it up, vehicle type…' : 'Landmarks, gate instructions…';
@@ -437,8 +433,8 @@ VH.ready.then(function(){
     img.src = url;
   };
   function renderCoSum(){
-    const t = totals();
-    $('co-sum').innerHTML = `<div><span>${t.lines.length} product${t.lines.length===1?'':'s'}</span><b>${peso(t.subtotal)}</b></div>`+
+    const t = totals(), n = t.lines.reduce((a,l)=>a+l.qty,0);
+    $('co-sum').innerHTML = `<div><span>Subtotal (${n} item${n===1?'':'s'})</span><b>${peso(t.subtotal)}</b></div>`+
       (t.discount?`<div><span>Promo ${esc(promo)}</span><b style="color:var(--danger)">-${peso(t.discount)}</b></div>`:'')+
       `<div><span>${pickup()?'Store pickup':'Delivery'}</span><b>${t.fee?peso(t.fee):'Free'}</b></div><div><span>VAT (12%)</span><b>${peso(t.vat)}</b></div>`+
       `<div style="margin-top:6px"><b>Total to pay</b><b style="font-family:var(--font-head);font-size:28px">${peso(t.total)}</b></div>`;
@@ -475,17 +471,17 @@ VH.ready.then(function(){
     sessionStorage.removeItem('vh_promo'); promo='';
     const o = r.order;
     $('co-form').style.display='none'; $('co-foot').style.display='none'; $('co-done').style.display='block';
-    $('co-title').textContent='Order placed'; $('co-sub').textContent='We\'ll confirm it shortly'; steps(4);
+    $('co-title').textContent='Order placed'; $('co-sub').textContent=''; steps(4);
     $('co-done').innerHTML = `<div class="success"><h3>Thank you, ${esc(name.split(' ')[0])}.</h3>
       <div class="ref">Order reference <b>${o.ref}</b></div>
-      <p style="font-size:17px;max-width:520px">Your order is pending confirmation. ${o.pay==='cod'?'Please prepare the exact amount for the rider.':o.pay==='cop'?'Pay at the counter when you pick up.':"We'll check your "+PAY_LABEL[o.pay]+' payment.'} Track every step in My orders.</p>
+      <p style="font-size:17px;max-width:520px">Your order is pending confirmation. ${o.pay==='cod'?'Please prepare the exact amount for the rider.':o.pay==='cop'?'Pay at the counter when you pick up.':"We'll check your "+PAY_LABEL[o.pay]+' payment.'}</p>
       <div class="success-box">
         <div><span>${pickup()?'Pickup':'Delivery'}</span><b>${fmtLongDate(selDate+'T00:00:00')} · ${selSlot}</b></div>
         <div><span>${pickup()?'Where':'Address'}</span><b style="text-align:right">${esc(o.address)}</b></div>
         <div><span>Payment</span><b>${PAY_LABEL[o.pay]}${o.payRef?' · Ref '+esc(o.payRef):''}</b></div>
         <div><span>Total</span><b style="font-family:var(--font-head);font-size:26px">${peso(o.total)}</b></div>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-primary" href="account.html#orders">Track my order</a><a class="btn btn-outline" href="materials.html">Keep shopping</a></div></div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-primary" href="account.html#orders">Track my order</a><a class="btn btn-outline" href="products.html">Continue shopping</a></div></div>`;
     render();
   }
 
@@ -509,7 +505,7 @@ VH.ready.then(function(){
   async function goPay(o){
     steps(3);
     showDone(`<div class="success"><h3>Taking you to ${PAY_LABEL[o.pay]}…</h3><div class="ref">Order reference <b>${o.ref}</b></div>
-      <p style="font-size:17px;max-width:520px">You'll pay ${peso(o.total)} on PayMongo's secure page. Don't close this tab.</p></div>`, 'Opening payment', 'Order '+o.ref);
+      <p style="font-size:17px;max-width:520px">You'll pay ${peso(o.total)} on PayMongo's secure page. Don't close this tab.</p></div>`, 'Opening payment', '');
     try{
       if(!o.payment.url){ const sess = await Pay.create(o); o = Orders.attachPayment(o.ref, sess); }
       location.href = o.payment.url;
@@ -524,11 +520,11 @@ VH.ready.then(function(){
       <p style="font-size:17px;max-width:520px">${left?`We're holding your items for <b id="pay-left">${left}</b> more. Pay before the time runs out, or the order is cancelled and the items go back on the shelf.`:'The time to pay has run out.'}</p>
       ${orderBox(o)}
       <div style="display:flex;gap:8px;flex-wrap:wrap">${left?`<button class="btn btn-accent" id="pay-again">Pay ${peso(o.total)} with ${PAY_LABEL[o.pay]}</button>`:''}<button class="btn btn-outline" id="pay-cancel">Cancel order</button><a class="btn btn-ghost" href="account.html#orders">My orders</a></div></div>`,
-      'Payment not finished', 'Order '+o.ref);
+      'Payment not finished', '');
     if($('pay-again')) $('pay-again').onclick = ()=>goPay(Orders.get(o.ref));
     $('pay-cancel').onclick = async e=>{ e.currentTarget.disabled=true;
       try{ const r = await Pay.cancel(o.ref, 'Cancelled by customer before paying'); if(r==='paid') return showPaid(Orders.get(o.ref));
-        showDone(`<div class="success"><h3>Order cancelled</h3><div class="ref">Order reference <b>${o.ref}</b></div><p style="font-size:17px">Nothing was charged, and the items are back in stock.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-primary" href="materials.html">Keep shopping</a></div></div>`,'Order cancelled','');
+        showDone(`<div class="success"><h3>Nothing was charged</h3><div class="ref">Order reference <b>${o.ref}</b></div><p style="font-size:17px">The items are back in stock.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-primary" href="products.html">Continue shopping</a></div></div>`,'Order cancelled','');
       }catch(err){ UI.toast('Could not cancel: '+err.message,'danger'); e.currentTarget.disabled=false; } };
     clearInterval(showPayProblem.t);
     showPayProblem.t = setInterval(()=>{ const el=$('pay-left'); if(!el) return clearInterval(showPayProblem.t);
@@ -538,9 +534,9 @@ VH.ready.then(function(){
     steps(4);
     showDone(`<div class="success"><h3>Payment received. Thank you, ${esc(o.customer.split(' ')[0])}.</h3>
       <div class="ref">Order reference <b>${o.ref}</b></div>
-      <p style="font-size:17px;max-width:520px">PayMongo confirmed your ${PAY_LABEL[o.pay]} payment, so there's no screenshot to upload. Your order is now pending confirmation by the store. Track every step in My orders.</p>
+      <p style="font-size:17px;max-width:520px">PayMongo confirmed your ${PAY_LABEL[o.pay]} payment, so there's no screenshot to upload. Your order is now pending confirmation by the store.</p>
       ${orderBox(o)}
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-primary" href="account.html#orders">Track my order</a><a class="btn btn-outline" href="materials.html">Keep shopping</a></div></div>`, 'Order placed', 'Paid with '+PAY_LABEL[o.pay]);
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-primary" href="account.html#orders">Track my order</a><a class="btn btn-outline" href="products.html">Continue shopping</a></div></div>`, 'Order placed', '');
   }
   /* Back from PayMongo (cart.html?pay=done|back&ref=VH-…): ask PayMongo what happened */
   async function returned(ref){
@@ -552,7 +548,7 @@ VH.ready.then(function(){
     if(st==='paid') return cur.status==='cancelled'
       ? showDone(`<div class="success"><h3>Payment received after the time limit</h3><div class="ref">Order reference <b>${ref}</b></div><p style="font-size:17px;max-width:520px">Your order had already been cancelled when the payment came in. The store will refund ${peso(cur.total)} to your ${PAY_LABEL[cur.pay]} account. Contact us if you have questions.</p></div>`,'Refund coming','')
       : showPaid(cur);
-    if(cur.status==='cancelled') return showDone(`<div class="success"><h3>This order was cancelled</h3><div class="ref">Order reference <b>${ref}</b></div><p style="font-size:17px">It wasn't paid within ${Pay.minutes()} minutes, so the items went back on the shelf. Nothing was charged.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-primary" href="materials.html">Shop again</a></div></div>`,'Order cancelled','');
+    if(cur.status==='cancelled') return showDone(`<div class="success"><h3>Nothing was charged</h3><div class="ref">Order reference <b>${ref}</b></div><p style="font-size:17px">It wasn't paid within ${Pay.minutes()} minutes, so the items went back on the shelf.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-primary" href="products.html">Continue shopping</a></div></div>`,'Order cancelled','');
     showPayProblem(cur, st==='expired' ? 'This payment link has expired.' : 'The payment wasn\'t completed.');
   }
 

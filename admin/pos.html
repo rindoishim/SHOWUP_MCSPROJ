@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Point of Sale | Vreymar Staff Portal</title>
+<title>Point of sale | Vreymar staff portal</title>
 <link rel="preconnect" href="https://api.fontshare.com"/>
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin/>
 <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet"/>
@@ -154,12 +154,20 @@ html .t-img img{mix-blend-mode:normal}
 @media print{body *{visibility:hidden}#print-area,#print-area *{visibility:visible}#print-area{position:fixed;inset:0;padding:20px;width:80mm}}
 @media (max-width:1100px){.cart{width:336px}}
 @media (max-width:760px){#main{height:auto;overflow:visible}.view.on{flex-direction:column;overflow:visible}.cart{width:auto;margin:0 12px 12px}.tiles-wrap{max-height:55vh;max-height:55dvh}}
+/* phones: every control a thumb can hit is at least 40px */
+@media (max-width:600px){
+  .ptab,.pill,.pb,.t-bar button,.ci-x,.quick button{height:40px}
+  .q button,.q input{height:40px}
+  .q button{width:40px}
+  .disc select{height:40px}
+  .cust .input{min-height:40px}
+}
 </style>
 </head>
 <body>
 <main id="main">
   <div class="ptabs">
-    <button class="ptab on" data-v="pos">Point of sale</button>
+    <button class="ptab on" data-v="pos">Sell</button>
     <button class="ptab" data-v="tx">Transactions</button>
   </div>
 
@@ -197,12 +205,13 @@ html .t-img img{mix-blend-mode:normal}
 
   <section class="view tx" id="v-tx">
     <div class="stats" id="tx-stats"></div>
+    <div class="toolbar">
+      <div class="search" style="flex:0 1 320px"><span></span><input class="input" id="tx-q" placeholder="Search ref # or customer…" aria-label="Search transactions"/></div>
+      <select class="select auto" id="tx-pay" aria-label="Payment method"><option value="">All methods</option><option value="cash">Cash</option><option value="gcash">GCash</option><option value="maya">Maya</option></select>
+      <select class="select auto" id="tx-range" aria-label="Date range"><option value="1">Today</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="0">All time</option></select>
+      <button class="btn btn-ghost" id="tx-csv" style="margin-left:auto">Export CSV</button>
+    </div>
     <div class="card">
-      <div class="card-head"><span class="card-title">In-store transactions</span>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="input" id="tx-q" placeholder="Search ref # or customer…" style="width:220px"/>
-        <select class="select auto" id="tx-pay" aria-label="Payment method"><option value="">All methods</option><option value="cash">Cash</option><option value="gcash">GCash</option><option value="maya">Maya</option></select>
-        <select class="select auto" id="tx-range" aria-label="Date range"><option value="1">Today</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="0">All time</option></select>
-        <button class="btn btn-ghost btn-sm" id="tx-csv">Export CSV</button></div></div>
       <div class="tbl-wrap"><table><thead><tr><th>Ref #</th><th>Date & time</th><th>Customer</th><th>Items</th><th class="r">Discount</th><th class="r">Total</th><th>Method</th><th>Cashier</th><th></th></tr></thead><tbody id="tx-body"></tbody></table></div>
     </div>
   </section>
@@ -219,14 +228,14 @@ html .t-img img{mix-blend-mode:normal}
   <div class="modal-foot"><button class="btn btn-ghost" data-close="cf-modal">Back to sale</button><button class="btn btn-accent" id="sale-ok">Confirm and record sale</button></div>
 </div></div>
 
-<div class="modal-overlay" id="rc-modal"><div class="modal" style="width:380px">
-  <div class="modal-head"><span class="modal-title">Receipt</span><button class="modal-x" data-close="rc-modal">✕</button></div>
+<div class="modal-overlay" id="rc-modal"><div class="modal" style="width:380px" role="dialog" aria-modal="true" aria-labelledby="rc-title">
+  <div class="modal-head"><span class="modal-title" id="rc-title">Receipt</span><button class="modal-x" data-close="rc-modal" aria-label="Close">✕</button></div>
   <div class="modal-body"><div class="rcpt" id="print-area"></div></div>
-  <div class="modal-foot"><button class="btn btn-ghost" id="rc-print">Print</button><button class="btn btn-primary" data-close="rc-modal" id="rc-done">Done</button></div>
+  <div class="modal-foot"><button class="btn btn-ghost" data-close="rc-modal">Close</button><button class="btn btn-primary" id="rc-print" data-autofocus>Print</button></div>
 </div></div>
 
-<div class="modal-overlay" id="held-modal"><div class="modal" style="width:440px">
-  <div class="modal-head"><span class="modal-title">Held sales</span><button class="modal-x" data-close="held-modal">✕</button></div>
+<div class="modal-overlay" id="held-modal"><div class="modal" style="width:440px" role="dialog" aria-modal="true" aria-labelledby="held-title">
+  <div class="modal-head"><span class="modal-title" id="held-title">Held sales</span><button class="modal-x" data-close="held-modal" aria-label="Close">✕</button></div>
   <div class="modal-body" id="held-list"></div>
 </div></div>
 
@@ -237,7 +246,7 @@ html .t-img img{mix-blend-mode:normal}
 <script src="../assets/js/admin.js"></script>
 <script>
 VH.ready.then(function(){
-  const user = Admin.init('pos','Point of Sale'); if(!user) return;
+  const user = Admin.init('pos','Point of sale'); if(!user) return;
   const {Catalog, Sales, Auth, CAT_COLORS, RULES, PAY_LABEL, peso, pesoShort, esc, fmtDateTime, downloadCSV} = VH;
   const $ = id => document.getElementById(id);
   let cart = [], cat = 0, pay = 'cash';
@@ -330,7 +339,7 @@ VH.ready.then(function(){
     const t = totals();
     const units = t.lines.reduce((a,l)=>a+l.qty,0);
     $('cart-meta').textContent = t.lines.length+' line'+(t.lines.length!==1?'s':'')+' · '+units+' units';
-    $('s-sub').textContent = peso(t.sub); $('s-disc').textContent = '-'+peso(t.disc); $('s-vat').textContent = peso(t.vat); $('s-total').textContent = peso(t.total);
+    $('s-sub').textContent = peso(t.sub); $('s-disc').textContent = '-'+peso(t.disc); $('s-disc').style.color = t.disc ? 'var(--danger)' : 'var(--muted)'; $('s-vat').textContent = peso(t.vat); $('s-total').textContent = peso(t.total);
     $('process').textContent = t.lines.length ? 'Process payment · ' + peso(t.total) : 'Process payment';
     const q = [Math.ceil(t.total), ...[100,500,1000,5000].map(n=>Math.ceil(t.total/n)*n)].filter((v,i,a)=>v>0&&a.indexOf(v)===i).slice(0,4);
     $('quick').innerHTML = t.total ? q.map(v=>`<button data-cash="${v}">${v===Math.ceil(t.total)?'Exact':pesoShort(v)}</button>`).join('') : '';
@@ -385,7 +394,7 @@ VH.ready.then(function(){
   $('hold').onclick = ()=>{ if(!cart.length) return Admin.toast('Nothing to hold.','warn'); const h=Sales.held(); h.push({at:new Date().toISOString(),customer:$('cust').value||'Walk-in',cart,disc:$('disc').value,by:cashier}); Sales.saveHeld(h); reset(); heldCount(); Admin.toast('Sale held. Use Recall to bring it back.'); };
   $('recall').onclick = ()=>{
     const h = Sales.held();
-    $('held-list').innerHTML = h.length ? h.map((x,i)=>`<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)"><div style="flex:1"><b>${esc(x.customer)}</b><div class="muted" style="font-size:12px">${x.cart.length} lines · held ${fmtDateTime(x.at)} by ${esc(x.by)}</div></div><button class="btn btn-primary btn-sm" data-recall="${i}">Recall</button><button class="icon-btn del" data-drop="${i}">Remove</button></div>`).join('') : '<div class="empty"><div class="ic"></div>No held sales.</div>';
+    $('held-list').innerHTML = h.length ? h.map((x,i)=>`<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)"><div style="flex:1"><b>${esc(x.customer)}</b><div class="muted" style="font-size:12px">${x.cart.length} lines · held ${fmtDateTime(x.at)} by ${esc(x.by)}</div></div><button class="icon-btn" data-recall="${i}">Recall</button><button class="icon-btn del" data-drop="${i}">Remove</button></div>`).join('') : '<div class="empty"><div class="ic"></div>No held sales.</div>';
     Admin.openModal('held-modal');
   };
   $('held-list').onclick = e=>{
@@ -424,7 +433,8 @@ VH.ready.then(function(){
     btn.classList.add('is-loading'); setTimeout(()=>{ btn.classList.remove('is-loading'); pending = null;
     const tx = Sales.record({ customer:$('cust').value.trim()||'Walk-in', items:t.lines.map(l=>({id:l.id,sku:l.sku,name:l.name,unit:l.unit,price:l.price,qty:l.qty,line:l.line})),
       subtotal:t.sub, discPct:t.pct, discount:t.disc, vat:t.vat, total:t.total, payMethod:pay, tendered, payRef:ref, cashier });
-    Admin.closeModal('cf-modal'); showReceipt(tx); reset(); todayChips();
+    // closing the receipt hands focus back to the product search, ready for the next scan
+    Admin.closeModal('cf-modal'); $('q').focus(); showReceipt(tx); reset(); todayChips();
     // the sale has lowered stock: say so, and pulse the new counts on the tiles that were sold
     const lowNow = tx.items.map(i=>Catalog.product(i.id)).filter(p=>p && p.stock<=p.threshold);
     Admin.toast('Sale recorded: '+tx.ref+'. Stock lowered for '+tx.items.length+' item'+(tx.items.length>1?'s':'')+(lowNow.length?'; '+lowNow.length+' now at or below reorder level.':'.'), lowNow.length?'warn':'success');
@@ -466,7 +476,7 @@ VH.ready.then(function(){
 
   function todayChips(){
     const todayTx = Sales.all().filter(t=>new Date(t.at).toDateString()===new Date().toDateString());
-    Admin.topChips(`<span class="chip">${todayTx.length} sales today</span><span class="chip">${pesoShort(todayTx.reduce((a,t)=>a+t.total,0))}</span>`);
+    Admin.topChips(`<span class="chip">${todayTx.length} sale${todayTx.length===1?'':'s'} today · ${pesoShort(todayTx.reduce((a,t)=>a+t.total,0))}</span>`);
   }
   todayChips(); renderPills(); renderTiles(); renderCart(); heldCount();
   Admin.live(function(){ todayChips(); renderTiles(); renderTx(); });

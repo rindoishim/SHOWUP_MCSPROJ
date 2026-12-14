@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Inventory | Vreymar Staff Portal</title>
+<title>Products & stock | Vreymar staff portal</title>
 <link rel="preconnect" href="https://api.fontshare.com"/>
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin/>
 <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet"/>
@@ -44,6 +44,7 @@
 .imgdrop-t small{display:block;color:var(--text-muted);font-size:12px;margin-top:2px}
 .img-row{display:flex;gap:8px;margin-top:8px}.img-row .input{flex:1}
 .preview{padding:10px 14px;background:var(--success-tint);border:0;border-radius:var(--r-md);font-size:13px;color:var(--success);margin-top:12px}
+@media (max-width:600px){.pg{min-width:40px;height:40px}th.sort{height:40px}}
 </style>
 </head>
 <body>
@@ -53,7 +54,7 @@
     <button class="tab on" data-t="products">Products</button>
     <button class="tab" data-t="categories">Categories</button>
     <button class="tab" data-t="restock">Restock <span class="cnt" id="low-cnt"></span></button>
-    <button class="tab" data-t="log">Stock Movements</button>
+    <button class="tab" data-t="log">Stock movements</button>
   </div>
 
   <section class="pane on" id="p-products">
@@ -76,7 +77,7 @@
   </section>
 
   <section class="pane" id="p-categories">
-    <div class="toolbar"><span class="muted" style="flex:1;font-size:13px">Categories group products in the store, POS and reports.</span><button class="btn btn-primary" id="add-cat">Add Category</button></div>
+    <div class="toolbar"><span class="muted" style="flex:1;font-size:13px">Categories group products in the store, POS and reports.</span><button class="btn btn-primary" id="add-cat">Add category</button></div>
     <div class="cat-grid" id="cats"></div>
   </section>
 
@@ -86,14 +87,15 @@
   </section>
 
   <section class="pane" id="p-log">
-    <div class="card"><div class="card-head"><span class="card-title">Stock movement history</span><input class="input" id="log-q" placeholder="Filter by product or reason…" style="width:240px"/></div>
+    <div class="toolbar"><div class="search" style="flex:0 1 320px"><span></span><input class="input" id="log-q" placeholder="Filter by product or reason…" aria-label="Filter stock movements"/></div></div>
+    <div class="card">
       <div class="tbl-wrap"><table><thead><tr><th>Date & time</th><th>Product</th><th>Change</th><th>Before → After</th><th>Reason</th><th>By</th></tr></thead><tbody id="log"></tbody></table></div></div>
   </section>
 </main>
 
 <!-- Product modal -->
-<div class="modal-overlay" id="pm"><div class="modal" style="width:620px">
-  <div class="modal-head"><span class="modal-title" id="pm-t">Add Product</span><button class="modal-x" data-close="pm">✕</button></div>
+<div class="modal-overlay" id="pm"><div class="modal" style="width:620px" role="dialog" aria-modal="true" aria-labelledby="pm-t">
+  <div class="modal-head"><span class="modal-title" id="pm-t">Add product</span><button class="modal-x" data-close="pm" aria-label="Close">✕</button></div>
   <div class="modal-body"><div class="form-grid">
     <div class="full"><label class="label" for="f-name">Product name *</label><input class="input" id="f-name"/></div>
     <div><label class="label" for="f-sku">SKU *</label><input class="input" id="f-sku" style="text-transform:uppercase"/><div class="hint">Unique product code, e.g. HW-007</div></div>
@@ -117,12 +119,12 @@
     </div>
     <div class="full"><label class="label" for="f-desc">Description</label><textarea class="textarea" id="f-desc"></textarea></div>
   </div></div>
-  <div class="modal-foot"><button class="btn btn-ghost" data-close="pm">Cancel</button><button class="btn btn-primary" id="pm-save">Save product</button></div>
+  <div class="modal-foot"><button class="btn btn-ghost" data-close="pm">Cancel</button><button class="btn btn-primary" id="pm-save">Add product</button></div>
 </div></div>
 
 <!-- Adjust modal -->
-<div class="modal-overlay" id="am"><div class="modal" style="width:420px">
-  <div class="modal-head"><span class="modal-title">Adjust stock</span><button class="modal-x" data-close="am">✕</button></div>
+<div class="modal-overlay" id="am"><div class="modal" style="width:420px" role="dialog" aria-modal="true" aria-labelledby="am-t">
+  <div class="modal-head"><span class="modal-title" id="am-t">Adjust stock</span><button class="modal-x" data-close="am" aria-label="Close">✕</button></div>
   <div class="modal-body">
     <div style="padding:11px 14px;background:var(--secondary);border-radius:8px;margin-bottom:14px"><b id="am-name"></b><div class="muted" style="font-size:12.5px">Current stock: <b id="am-cur"></b></div></div>
     <div style="margin-bottom:12px"><label class="label" for="am-type">Adjustment</label><select class="select" id="am-type"><option value="add">Receive / restock</option><option value="remove">Remove (damage, loss, return to supplier)</option><option value="set">Set exact count (stocktake)</option></select></div>
@@ -130,19 +132,19 @@
     <div><label class="label" for="am-reason">Reason / reference</label><input class="input" id="am-reason" placeholder="e.g. Delivery from supplier DR#1234"/></div>
     <div class="preview" id="am-prev">New stock: -</div>
   </div>
-  <div class="modal-foot"><button class="btn btn-ghost" data-close="am">Cancel</button><button class="btn btn-primary" id="am-save">Apply</button></div>
+  <div class="modal-foot"><button class="btn btn-ghost" data-close="am">Cancel</button><button class="btn btn-primary" id="am-save">Update stock</button></div>
 </div></div>
 
 <!-- Category modal -->
-<div class="modal-overlay" id="cm"><div class="modal" style="width:440px">
-  <div class="modal-head"><span class="modal-title" id="cm-t">Add Category</span><button class="modal-x" data-close="cm">✕</button></div>
+<div class="modal-overlay" id="cm"><div class="modal" style="width:440px" role="dialog" aria-modal="true" aria-labelledby="cm-t">
+  <div class="modal-head"><span class="modal-title" id="cm-t">Add category</span><button class="modal-x" data-close="cm" aria-label="Close">✕</button></div>
   <div class="modal-body"><div class="form-grid">
     <div class="full"><label class="label" for="c-name">Name *</label><input class="input" id="c-name"/></div>
     <input type="hidden" id="c-icon"/>
     <div><label class="label" for="c-color">Color</label><select class="select" id="c-color"><option value="yellow">Amber</option><option value="blue">Blue</option><option value="green">Green</option><option value="red">Red</option><option value="purple">Purple</option><option value="gray">Gray</option></select></div>
     <div class="full"><label class="label" for="c-desc">Description</label><input class="input" id="c-desc"/></div>
   </div></div>
-  <div class="modal-foot"><button class="btn btn-ghost" data-close="cm">Cancel</button><button class="btn btn-primary" id="cm-save">Save</button></div>
+  <div class="modal-foot"><button class="btn btn-ghost" data-close="cm">Cancel</button><button class="btn btn-primary" id="cm-save">Add category</button></div>
 </div></div>
 
 <script src="../assets/js/db-config.js"></script>
@@ -152,7 +154,7 @@
 <script src="../assets/js/admin.js"></script>
 <script>
 VH.ready.then(function(){
-  const user = Admin.init('inventory','Inventory Management'); if(!user) return;
+  const user = Admin.init('inventory','Products & stock'); if(!user) return;
   const {Catalog, Auth, CAT_COLORS, peso, pesoShort, esc, fmtDateTime, downloadCSV} = VH;
   /* product photo from the catalog or assets/js/photos.js; relative paths there are from the site root */
   const photoOf = p => { let v = p.img || (window.VH_PHOTOS && VH_PHOTOS[p.sku]) || ''; if (Array.isArray(v)) v = v[0] || ''; return v && !/^(https?:|data:|\/)/.test(v) ? '../' + v : v; };
@@ -171,10 +173,9 @@ VH.ready.then(function(){
     $('stats').innerHTML = `
       <div class="stat"><div class="stat-ic"></div><div class="stat-l">Products</div><div class="stat-v">${ps.length}</div><div class="stat-s">${Catalog.categories().length} categories</div></div>
       <div class="stat blue"><div class="stat-ic"></div><div class="stat-l">Units on hand</div><div class="stat-v">${ps.reduce((a,p)=>a+p.stock,0).toLocaleString()}</div></div>
-      <div class="stat green"><div class="stat-ic"></div><div class="stat-l">Value at cost</div><div class="stat-v">${pesoShort(ps.reduce((a,p)=>a+p.cost*p.stock,0))}</div><div class="stat-s">Retail ${pesoShort(ps.reduce((a,p)=>a+p.price*p.stock,0))}</div></div>
-      <div class="stat red"><div class="stat-ic"></div><div class="stat-l">Low / out</div><div class="stat-v">${low.length}</div><div class="stat-s">${ps.filter(p=>p.stock===0).length} out of stock</div></div>`;
+      <div class="stat green"><div class="stat-ic"></div><div class="stat-l">Value at cost</div><div class="stat-v">${pesoShort(ps.reduce((a,p)=>a+p.cost*p.stock,0))}</div><div class="stat-s">Retail ${pesoShort(ps.reduce((a,p)=>a+p.price*p.stock,0))}</div></div>`;
+    // the low and out of stock count sits on the Restock tab, where it gets acted on
     $('low-cnt').textContent = low.length || ''; $('low-cnt').style.display = low.length?'':'none';
-    Admin.topChips(low.length?`<span class="chip warn">${low.length} low stock</span>`:'');
   }
   function catFilter(){
     const cur = $('f-cat').value;
@@ -206,7 +207,7 @@ VH.ready.then(function(){
         <td class="r muted">${peso(p.cost)}</td>
         <td><b>${p.stock}</b> <span class="muted" style="font-size:11.5px">${esc(p.unit)}</span><div class="sbar"><i style="width:${pct}%;background:${col}"></i></div></td>
         <td><span class="badge ${st.key==='out'?'b-red':st.key==='low'?'b-yellow':'b-green'}">${st.label}</span></td>
-        <td><button class="icon-btn" data-adj="${p.id}" title="Adjust stock">Stock</button> <button class="icon-btn" data-edit="${p.id}" title="Edit">Edit</button> <button class="icon-btn del" data-del="${p.id}" title="Delete">Delete</button></td></tr>`;
+        <td><button class="icon-btn" data-adj="${p.id}" title="Adjust stock">Adjust</button> <button class="icon-btn" data-edit="${p.id}">Edit</button> <button class="icon-btn del" data-del="${p.id}">Delete</button></td></tr>`;
     }).join('') : '<tr><td colspan="8" class="empty">No products match your filters.</td></tr>';
     const grid = $('f-view').value==='grid';
     $('inv-table').style.display = grid?'none':''; $('inv-grid').style.display = grid?'grid':'none';
@@ -214,11 +215,12 @@ VH.ready.then(function(){
       return `<div class="ig"><div class="ig-art" data-tile="${Admin.tileOf(p.homeCatId||p.catId)}">${(ph=>ph?`<img src="${esc(ph)}" alt="" loading="lazy" onerror="this.remove()"/>`:'')(photoOf(p))}${Art.cat(p.homeCatId||p.catId)}${st.key!=='in'?`<span class="badge ${st.key==='out'?'b-red':'b-yellow'}">${st.label}</span>`:''}</div>
         <div class="ig-b"><div class="muted" style="font-size:13px">${esc(Catalog.category(p.catId).name)} · ${esc(p.sku)}</div><b>${esc(p.name)}</b>
         <div class="ig-row"><span style="font-family:var(--font-head);font-size:24px;font-weight:600">${peso(p.price)}</span><span><b>${p.stock}</b> ${esc(p.unit)}</span></div>
-        <div style="display:flex;gap:4px;margin-top:10px"><button class="icon-btn" data-adj="${p.id}">Stock</button><button class="icon-btn" data-edit="${p.id}">Edit</button><button class="icon-btn del" data-del="${p.id}">Delete</button></div></div></div>`; }).join('') : '<div class="empty">No products match your filters.</div>';
+        <div style="display:flex;gap:4px;margin-top:10px"><button class="icon-btn" data-adj="${p.id}" title="Adjust stock">Adjust</button><button class="icon-btn" data-edit="${p.id}">Edit</button><button class="icon-btn del" data-del="${p.id}">Delete</button></div></div></div>`; }).join('') : '<div class="empty">No products match your filters.</div>';
     $('pinfo').textContent = `Showing ${sl.length?((page-1)*PER+1):0}–${(page-1)*PER+sl.length} of ${l.length}`;
     $('pbtns').innerHTML = pages>1 ? Array.from({length:pages},(_,i)=>`<button class="pg${i+1===page?' on':''}" data-pg="${i+1}">${i+1}</button>`).join('') : '';
   }
-  document.querySelectorAll('th.sort').forEach(th=>th.onclick=()=>{ const c=th.dataset.s; if(sortCol===c) sortDir*=-1; else {sortCol=c;sortDir=1;} document.querySelectorAll('th.sort').forEach(x=>x.classList.remove('asc','desc')); th.classList.add(sortDir===1?'asc':'desc'); renderProducts(); });
+  document.querySelectorAll('th.sort').forEach(th=>{ th.onclick=()=>{ const c=th.dataset.s; if(sortCol===c) sortDir*=-1; else {sortCol=c;sortDir=1;} document.querySelectorAll('th.sort').forEach(x=>x.classList.remove('asc','desc')); th.classList.add(sortDir===1?'asc':'desc'); renderProducts(); };
+    th.tabIndex=0; th.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); th.click(); } }; }); // sortable from the keyboard too
   ['q','f-cat','f-stock','f-view'].forEach(id=>$(id).addEventListener(id==='q'?'input':'change',()=>{page=1;renderProducts();}));
   $('inv-grid').onclick = e=>{ const a=e.target.closest('[data-adj]'), ed=e.target.closest('[data-edit]'), d=e.target.closest('[data-del]'); if(a) openAdj(+a.dataset.adj); if(ed) openProd(+ed.dataset.edit); if(d) delProd(+d.dataset.del); };
   $('pbtns').onclick = e=>{ const b=e.target.closest('[data-pg]'); if(b){ page=+b.dataset.pg; renderProducts(); } };
@@ -229,14 +231,14 @@ VH.ready.then(function(){
 
   function openProd(id){
     editId = id||null; const p = id?Catalog.product(id):null;
-    $('pm-t').textContent = p?'Edit Product':'Add Product';
+    $('pm-t').textContent = p?'Edit product':'Add product'; $('pm-save').textContent = p?'Save changes':'Add product';
     $('f-catid').innerHTML = Catalog.categories().map(c=>`<option value="${c.id}">${c.icon} ${esc(c.name)}</option>`).join('');
     const v = (k,d)=>p&&p[k]!=null?p[k]:d;
     $('f-name').value=v('name',''); $('f-sku').value=v('sku',''); $('f-catid').value=v('catId',+$('f-cat').value||1);
     $('f-price').value=v('price',''); $('f-cost').value=v('cost',''); $('p-stock').value=v('stock',0); $('f-th').value=v('threshold',10);
     $('f-unit').value=v('unit','pcs'); $('f-brand').value=v('brand',''); $('f-loc').value=v('location',''); $('f-badge').value=v('badge','')||'';
     $('f-orig').value=v('orig','')||''; setImg(v('img','')); $('f-desc').value=v('desc','');
-    $('p-stock').disabled = !!p; $('stock-hint').textContent = p?'Use “Adjust stock” to change quantity (keeps an audit trail).':'Opening stock';
+    $('p-stock').disabled = !!p; $('stock-hint').textContent = p?'Change it with “Adjust” in the product list, which keeps an audit trail.':'Opening stock';
     Admin.openModal('pm'); $('f-name').focus();
   }
   $('add').onclick = ()=>openProd();
@@ -329,7 +331,7 @@ VH.ready.then(function(){
       return `<div class="cat-card"><div class="top"><div class="cat-ic" data-tile="${Admin.tileOf(c.id)}">${Art.cat(c.id)}</div><div style="flex:1;min-width:0"><div style="font-size:16px;font-weight:600;letter-spacing:-.02em;color:var(--ink)">${esc(c.name)}</div><div class="muted" style="font-size:12px">${esc(c.desc||'')}</div></div></div>
       <div style="display:flex;align-items:center;justify-content:space-between"><span class="muted" style="font-size:12.5px">${n} product${n!==1?'s':''}</span><span><button class="icon-btn" data-ec="${c.id}">Edit</button> <button class="icon-btn del" data-dc="${c.id}">Delete</button></span></div></div>`; }).join('');
   }
-  function openCat(id){ editCat=id||null; const c=id?Catalog.category(id):null; $('cm-t').textContent=c?'Edit Category':'Add Category'; $('c-name').value=c?c.name:''; $('c-icon').value=c?c.icon:''; $('c-color').value=c?c.color:'yellow'; $('c-desc').value=c?c.desc||'':''; Admin.openModal('cm'); }
+  function openCat(id){ editCat=id||null; const c=id?Catalog.category(id):null; $('cm-t').textContent=c?'Edit category':'Add category'; $('cm-save').textContent=c?'Save changes':'Add category'; $('c-name').value=c?c.name:''; $('c-icon').value=c?c.icon:''; $('c-color').value=c?c.color:'yellow'; $('c-desc').value=c?c.desc||'':''; Admin.openModal('cm'); }
   $('add-cat').onclick = ()=>openCat();
   $('cats').onclick = async e=>{
     const ec=e.target.closest('[data-ec]'), dc=e.target.closest('[data-dc]');
@@ -352,7 +354,7 @@ VH.ready.then(function(){
     $('restock').innerHTML = low.length ? low.map(p=>{ const sug=Math.max(1,p.threshold*2-p.stock);
       return `<div class="rs"><div class="grow"><b>${esc(p.name)}</b><div class="muted" style="font-size:12px">${esc(p.sku)} · ${esc(p.location||'-')} · reorder level ${p.threshold}</div></div>
       <span class="badge ${p.stock===0?'b-red':'b-yellow'}">${p.stock} ${esc(p.unit)} left</span>
-      <input class="input" type="number" min="1" value="${sug}" id="rq-${p.id}" aria-label="Quantity to receive"/><button class="btn btn-accent btn-sm" data-rq="${p.id}">Receive</button></div>`; }).join('')
+      <input class="input" type="number" min="1" value="${sug}" id="rq-${p.id}" aria-label="Quantity of ${esc(p.name)} to receive"/><button class="btn btn-ghost btn-sm" data-rq="${p.id}">Receive</button></div>`; }).join('')
       : '<div class="empty">All products are above their reorder level.</div>';
   }
   $('restock').onclick = e=>{ const b=e.target.closest('[data-rq]'); if(!b) return; const id=+b.dataset.rq; const q=parseInt($('rq-'+id).value)||0; if(q<1) return; Catalog.adjustStock(id,q,'Restock (reorder list)',me); Admin.toast('+'+q+' received for '+Catalog.product(id).name,'success'); renderAll(); };

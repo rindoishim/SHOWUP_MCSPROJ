@@ -71,8 +71,9 @@ h1,h2,.card-title,.modal-title{text-wrap:balance;letter-spacing:-.02em}
 .sb-mark{width:32px;height:32px;border-radius:var(--r-sm);background:var(--fill);color:var(--on-fill);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:13px;flex-shrink:0}
 .sb-name{font-size:18px;font-weight:600;letter-spacing:-.035em;line-height:1;color:var(--ink)}
 .sb-sub{font-size:12px;color:var(--muted);margin-top:3px}
-.sb-nav{flex:1;padding:6px 10px 12px;overflow-y:auto;display:flex;flex-direction:column;gap:1px}
-.sb-sec{padding:16px 10px 6px;font-size:12px;font-weight:500;color:var(--muted)}
+.sb-nav{flex:1;padding:10px 10px 12px;overflow-y:auto;display:flex;flex-direction:column;gap:1px}
+/* pushes the storefront link to the bottom, away from the portal's own modules */
+.sb-gap{flex:1 0 16px}
 .sb-item{display:flex;align-items:center;gap:11px;height:38px;padding:0 10px;border-radius:var(--r-md);color:var(--ink-2);font-size:14px;font-weight:500;text-decoration:none;transition:background-color .15s,color .15s}
 .sb-item:hover{background:var(--hover);color:var(--ink)}
 .sb-item.on{background:var(--paper);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 1px 2px oklch(22% .02 255 / .06)}
@@ -91,18 +92,19 @@ h1,h2,.card-title,.modal-title{text-wrap:balance;letter-spacing:-.02em}
 .tb-right{display:flex;align-items:center;gap:8px}
 .chip{background:var(--paper);border:1px solid var(--line);height:32px;display:inline-flex;align-items:center;padding:0 12px;border-radius:var(--r-pill);font-size:13px;font-weight:500;color:var(--ink-2);white-space:nowrap;font-variant-numeric:tabular-nums}
 .chip.warn{background:var(--warn-tint);border-color:transparent;color:var(--warn-ink)}
-/* user pill: 21px radius, 4px inset, so the avatar is a 17px circle */
-.tb-user{display:flex;align-items:center;gap:9px;position:relative;cursor:pointer;height:42px;padding:0 12px 0 4px;border-radius:var(--r-pill);border:1px solid var(--line);background:var(--paper);transition:background-color .15s}
+/* user pill: 21px radius, 4px inset, so the avatar is a 17px circle. The pill is a real button, so the menu opens from the keyboard too */
+.tb-user{position:relative;height:42px;border-radius:var(--r-pill);border:1px solid var(--line);background:var(--paper);transition:background-color .15s}
 .tb-user:hover{background:var(--hover)}
+.tb-user-btn{display:flex;align-items:center;gap:9px;height:100%;padding:0 12px 0 4px;border:0;border-radius:inherit;background:none;cursor:pointer;text-align:left}
 .avatar{width:34px;height:34px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.tb-uname{font-size:13px;font-weight:600;line-height:1.15}
-.tb-urole{font-size:12px;color:var(--muted)}
+.tb-uname{display:block;font-size:13px;font-weight:600;line-height:1.15}
+.tb-urole{display:block;font-size:12px;color:var(--muted)}
 .tb-menu{position:absolute;right:0;top:calc(100% + 8px);background:var(--raised);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-float);min-width:200px;padding:6px;display:none;z-index:5}
 .tb-menu.open{display:block;animation:menuIn .22s var(--ease-out)}
 @keyframes menuIn{from{opacity:0;transform:scale(.96) translateY(-4px)}}
 .tb-menu a,.tb-menu button{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:var(--r-md);font-size:14px;color:var(--ink);text-decoration:none;background:none;border:none;cursor:pointer}
 .tb-menu a:hover,.tb-menu button:hover{background:var(--hover)}
-.burger{display:none;width:40px;height:40px;border:1px solid var(--line);background:var(--paper);border-radius:var(--r-pill);cursor:pointer;color:var(--ink)}
+.burger{display:none;width:40px;height:40px;flex-shrink:0;border:1px solid var(--line);background:var(--paper);border-radius:var(--r-pill);cursor:pointer;color:var(--ink)}
 /* theme toggle: icons swap through a blur */
 .theme-btn{position:relative;width:42px;height:42px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--paper);color:var(--ink);cursor:pointer;flex-shrink:0;--stroke:2;transition:background-color .15s,transform .15s var(--ease)}
 .theme-btn:hover{background:var(--hover)}.theme-btn:active{transform:scale(.94)}
@@ -160,7 +162,7 @@ tbody tr:hover td{background:var(--sunken)}
 td.r{text-align:right;white-space:nowrap}
 th.r{text-align:center}
 td > div[style*="display:flex"]{justify-content:center}
-/* a column that reads better from the left edge (e.g. people in Manage Users) */
+/* a column that reads better from the left edge (e.g. people in Manage users) */
 th.l,td.l{text-align:left}
 td.l > div[style*="display:flex"]{justify-content:flex-start}
 code{font-family:var(--font-body)!important;font-size:13px;font-weight:500;color:var(--ink);background:var(--sunken);padding:2px 8px;border-radius:var(--r-xs);white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -201,8 +203,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--ink)}
 @keyframes fade{from{opacity:0;transform:translateY(6px);filter:blur(3px)}to{opacity:1;transform:none;filter:none}}
 
 /* ── MODAL ── */
-.modal-overlay{position:fixed;inset:0;background:oklch(18% .02 255 / .5);z-index:300;display:flex;align-items:center;justify-content:center;padding:16px;opacity:0;pointer-events:none;transition:opacity .2s}
-.modal-overlay.open{opacity:1;pointer-events:auto;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+/* a closed dialog is hidden from the keyboard and screen readers too, not only made transparent;
+   it shows at once on open and stays visible through the fade on close */
+.modal-overlay{position:fixed;inset:0;background:oklch(18% .02 255 / .5);z-index:300;display:flex;align-items:center;justify-content:center;padding:16px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s,visibility 0s linear .2s}
+.modal-overlay.open{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .2s;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
 .modal{background:var(--raised);border:1px solid var(--line);border-radius:var(--r-xl);width:560px;max-width:100%;max-height:92vh;max-height:92dvh;overflow-y:auto;box-shadow:var(--shadow-dialog);transform:translateY(12px) scale(.98);transition:transform .3s var(--ease-out)}
 .modal-overlay.open .modal{transform:none}
 .modal-head{padding:18px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:0;background:var(--raised);z-index:1}
@@ -252,7 +256,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--ink)}
   .burger{display:inline-flex;align-items:center;justify-content:center}
   .tb-right .chip{display:none}
   .tb-uname,.tb-urole{display:none}
-  .tb-user{padding:0 4px}
+  .tb-user-btn{padding:0 4px}
   .form-grid{grid-template-columns:1fr}
 }
 /* phones: summary cards two to a row, so the list below stays in reach */
@@ -262,6 +266,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--ink)}
   .stat{padding:12px 14px}
   .stat-v{font-size:22px;margin-top:4px}
   .stat-s{font-size:11.5px}
+  /* every control a thumb can hit is at least 40px */
+  .btn,.btn-sm{min-height:40px}
+  .icon-btn{height:40px;min-width:40px}
+  .tab{height:40px}
+  .modal-x{width:40px;height:40px}
+  .sb-item{height:44px}
+  .tb-menu a,.tb-menu button{padding:11px 12px}
 }
 @media print{#sidebar,#topbar,.no-print{display:none!important}#main{margin:0;padding:0}}
 

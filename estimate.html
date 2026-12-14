@@ -13,7 +13,6 @@
 /* ── INPUT: the method on a dark inset panel, the form on the ground ── */
 .est{margin-top:var(--nav-h);display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:12px;padding:12px;min-height:calc(100vh - var(--nav-h));min-height:calc(100dvh - var(--nav-h))}
 .est-left{position:sticky;top:calc(var(--nav-h) + 12px);align-self:start;min-height:calc(100dvh - var(--nav-h) - 24px);background:var(--field);color:#fff;border-radius:var(--r-xl);padding:clamp(32px,4vw,56px);display:flex;flex-direction:column;justify-content:center}
-.est-eyebrow,.est-bar{display:none}
 .est-title{font-size:clamp(44px,5vw,80px);font-weight:600;color:#fff;line-height:.95;letter-spacing:-.055em;margin-bottom:22px}
 .est-title span{color:var(--accent)}
 .est-desc{font-size:17px;color:oklch(100% 0 0 / .78);line-height:1.6;max-width:440px;margin-bottom:28px}
@@ -57,7 +56,8 @@
 .dims .sqm{max-width:none}
 .dims .sqm input{font-size:20px;padding:6px 8px}
 .dims .sqm span{padding:0 10px;height:34px}
-.small-only{display:none}
+/* id-scoped so it also beats .checks{display:grid}: the small-project checkboxes stay hidden on room projects */
+#input:not(.is-small) .small-only{display:none}
 .is-small .small-only{display:block}
 .is-small .big-only{display:none!important}
 @media (max-width:560px){ .dims{grid-template-columns:repeat(2,minmax(0,1fr))} .mode{grid-template-columns:1fr} }
@@ -68,7 +68,6 @@
 .bud.on{background:var(--paper);border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
 .bud .dot{display:block;width:8px;height:8px;border-radius:50%;background:var(--hover-2);margin-bottom:12px;transition:background-color .2s}
 .bud.on .dot{background:var(--accent-2)}
-.bud .tier{font-size:13px;font-weight:500;color:var(--muted)}
 .bud .nm{font-size:19px;font-weight:600;letter-spacing:-.025em;color:var(--ink);margin:2px 0 4px}
 .bud .ds{font-size:13px;color:var(--muted);line-height:1.45}
 .back-btn{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px 0 8px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--paper);font-weight:500;font-size:14px;cursor:pointer;margin-bottom:20px;color:var(--ink);transition:background-color .15s}
@@ -161,21 +160,9 @@
 .pr span:first-child{color:var(--muted)}
 .pr b{font-weight:500;font-variant-numeric:tabular-nums}
 .pdiv{border:none;border-top:1px solid var(--line);margin:8px 0}
-.ptotal{display:flex;justify-content:space-between;align-items:baseline;margin:8px 0 14px}
-.ptotal span{font-size:16px;font-weight:600}
-.ptotal b{font-size:32px;font-weight:600;letter-spacing:-.05em;color:var(--ink)}
 .pnote{font-size:13px;color:var(--muted);line-height:1.6;margin-bottom:16px}
 .notes{background:var(--warn-tint);border-radius:var(--r-lg);padding:14px 18px;margin-bottom:8px;font-size:14px;color:var(--ink)}
 .notes li{margin-left:16px;margin-top:3px}
-.foot{margin:0 12px 12px;background:var(--field);border-radius:var(--r-xl);padding:clamp(28px,3vw,44px) 0}
-.foot .container{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap}
-.foot-l .k,.foot-r .k{font-size:14px!important;font-weight:500!important;letter-spacing:0!important;text-transform:none!important;color:oklch(100% 0 0 / .7)!important;font-family:var(--font-body)!important}
-.foot-l .p{font-size:22px;font-weight:600;letter-spacing:-.025em;color:#fff;margin-top:4px}
-.foot-r{text-align:right}
-.foot-r .v{font-size:clamp(44px,5vw,72px);font-weight:600;letter-spacing:-.055em;color:#fff;line-height:1;font-variant-numeric:tabular-nums}
-.foot-r .n{font-size:13px;color:oklch(100% 0 0 / .7);margin-top:6px}
-.foot .btn-outline{color:#fff;box-shadow:inset 0 0 0 1px oklch(100% 0 0 / .25)}
-.foot .btn-outline:hover{background:oklch(100% 0 0 / .08)}
 /* spec modal */
 .ms{margin-bottom:22px}
 .ms-l{font-size:17px;font-weight:600;color:var(--ink);margin-bottom:4px}
@@ -192,7 +179,7 @@
 /* the upload box is a sheet of drafting paper waiting for the plan */
 html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px),linear-gradient(90deg,var(--bp-line) 1px,transparent 1px);background-size:16px 16px;background-position:center}
 @media print{.est-left::before,.res-head::before{display:none}}
-@media print{.nav,.nav-drawer,.footer,.foot .btn,.panel button,.row-total button,.qty-btn,.toast-wrap{display:none!important}.res-head,.foot{background:#fff!important;margin:0}.res-title,.foot-r .v,.foot-l .p{color:#000!important}.res-layout{grid-template-columns:1fr}.panel{position:static}}
+@media print{.nav,.nav-drawer,.footer,.panel button,.row-total button,.qty-btn,.toast-wrap{display:none!important}.res-head{background:#fff!important;margin:0}.res-title{color:#000!important}.res-layout{grid-template-columns:1fr}.panel{position:static}}
 @media (max-width:1000px){
   .est{grid-template-columns:1fr;padding:8px}
   .est-left{position:static;min-height:0;border-radius:var(--r-lg);padding:32px 22px}
@@ -201,7 +188,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
   .res-layout{grid-template-columns:1fr}
   .panel{position:static}
   .strip{grid-template-columns:1fr 1fr}
-  .res-head,.foot{margin-left:8px;margin-right:8px;border-radius:var(--r-lg)}
+  .res-head{margin-left:8px;margin-right:8px;border-radius:var(--r-lg)}
 }
 @media (max-width:560px){
   .budget{grid-template-columns:1fr}
@@ -210,7 +197,11 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
   .row .qty-ctrl{grid-column:2;justify-self:start}
   .row-total{grid-column:2;text-align:left;display:flex;align-items:center;gap:10px}
   .checks{grid-template-columns:1fr}
-  .foot-r{text-align:left}
+  /* tap targets: 40px on phones */
+  .suggest button,.back-btn,#crumb-back{height:40px}
+  .row .qty-btn{width:40px;min-height:40px}.row .qty-num{height:40px}
+  .row-total button{min-height:40px}
+  .prefs summary{min-height:40px}
 }
 </style>
 </head>
@@ -219,10 +210,8 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
 <!-- INPUT -->
 <section class="est" id="input">
   <div class="est-left">
-    <div class="est-eyebrow">AI-Assisted Estimation</div>
     <h1 class="est-title">Estimate <span>AI</span></h1>
-    <div class="est-bar"></div>
-    <p class="est-desc">Describe your project, enter the area, and pick a budget range. Estimate AI lists the materials you need with quantities and current Vreymar prices, ready to add to your cart.</p>
+    <p class="est-desc">Estimate AI lists the materials you need with quantities and current Vreymar prices, ready to add to your cart.</p>
     <div class="est-note"><b>Why we ask for your plan</b><p>A floor plan tells us how many walls, doors and fixtures your project really has, so quantities are counted instead of guessed. Our staff also check your plan against the list before your order is prepared.</p></div>
     <ol class="wiz-steps" aria-label="Estimate steps">
       <li id="ws-1" class="on"><b>Your project</b><span>What, how big, what budget</span></li>
@@ -234,10 +223,10 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
   <div class="est-right">
   <div id="step-1">
     <div class="form-title">Tell us about your project</div>
-    <div class="form-sub" id="s1-sub">Next, you'll upload your plan and site details, both are required for an accurate list.</div>
+    <div class="form-sub" id="s1-sub"></div>
     <div class="fg">
       <label class="fl" for="prompt">What do you want to build?</label>
-      <div class="fsub">Describe your project in plain language (English or Taglish is fine).</div>
+      <div class="fsub">English or Taglish is fine.</div>
       <textarea class="textarea prompt" id="prompt" placeholder="e.g. Build a restroom with a toilet bowl, shower head, and lavatory sink."></textarea>
       <div class="suggest big-only" id="suggest">
         <button data-q="Build a restroom with a toilet bowl, shower head, and lavatory sink" data-a="3">Restroom</button>
@@ -282,9 +271,9 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
       <span class="fl">Budget range</span>
       <div class="fsub">Estimates prioritize materials within the selected range.</div>
       <div class="budget" id="budget">
-        <button class="bud" data-b="eco"><span class="dot"></span><div class="tier">Economy</div><div class="nm">Basic</div><div class="ds">Local brands, functional finish</div></button>
-        <button class="bud on" data-b="mid"><span class="dot"></span><div class="tier">Mid-range</div><div class="nm">Standard</div><div class="ds">Quality brands, clean finish</div></button>
-        <button class="bud" data-b="pre"><span class="dot"></span><div class="tier">Premium</div><div class="nm">High-end</div><div class="ds">Top fixtures, porcelain & LED</div></button>
+        <button class="bud" data-b="eco"><span class="dot"></span><div class="nm">Economy</div><div class="ds">Local brands, functional finish</div></button>
+        <button class="bud on" data-b="mid"><span class="dot"></span><div class="nm">Mid-range</div><div class="ds">Quality brands, clean finish</div></button>
+        <button class="bud" data-b="pre"><span class="dot"></span><div class="nm">Premium</div><div class="ds">Top fixtures, porcelain & LED</div></button>
       </div>
     </div>
     <button class="btn btn-accent btn-block" id="to-step-2" style="min-height:58px;font-size:18px">Continue to plan and site details</button>
@@ -293,21 +282,21 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
   <div id="step-2" hidden>
     <button class="back-btn" id="back-1" type="button"><span class="chev" style="transform:rotate(90deg)"></span>Back to your project</button>
     <div class="form-title" id="s2-title">Upload your plan and site details</div>
-    <div class="form-sub" id="s2-sub">Everything on this step is required unless marked optional.</div>
+    <div class="form-sub" id="s2-sub">Everything here is required unless marked optional.</div>
 
     <div class="fg">
       <span class="fl" id="bp-l">Floor plan or blueprint</span>
       <div class="fsub" id="bp-h">A photo of a hand sketch is fine. JPG, PNG, PDF, DWG or SVG, up to 20 MB.</div>
       <label class="upload" id="up" aria-labelledby="bp-l" aria-describedby="bp-h"><input type="file" id="bp" accept=".jpg,.jpeg,.png,.pdf,.dwg,.svg" required/>
-        <img id="up-prev" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" hidden/><b id="up-t">Click to upload or drag your plan here</b><span id="up-s">Required</span></label>
+        <img id="up-prev" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" hidden/><b id="up-t">Click to upload or drag your plan here</b><span id="up-s"></span></label>
       <div class="field-err" id="e-bp"></div>
     </div>
 
     <div class="fg big-only">
       <span class="fl">Project type and scope</span>
       <div class="grid-2">
-        <div class="field"><label class="label" for="sp-ctype">Construction type</label><select class="select" id="sp-ctype" required><option value="">Choose one</option><optgroup label="Residential"><option>New Construction</option><option>Room Addition / Extension</option><option>Renovation / Remodeling</option><option>Repair / Patching</option></optgroup><optgroup label="Structural / Civil"><option>Perimeter Fence / Wall</option><option>Roof Replacement</option><option>Flooring Installation Only</option></optgroup></select></div>
-        <div class="field"><label class="label" for="sp-room">Room or area</label><select class="select" id="sp-room" required><option value="">Choose one</option><option>Restroom / Bathroom</option><option>Bedroom</option><option>Kitchen</option><option>Living Room</option><option>Garage / Carport</option><option>Outdoor / Perimeter</option><option>Roof</option><option>Other</option></select></div>
+        <div class="field"><label class="label" for="sp-ctype">Construction type</label><select class="select" id="sp-ctype" required><option value="">Choose one</option><optgroup label="Residential"><option>New construction</option><option>Room addition / extension</option><option>Renovation / remodeling</option><option>Repair / patching</option></optgroup><optgroup label="Structural / civil"><option>Perimeter fence / wall</option><option>Roof replacement</option><option>Flooring installation only</option></optgroup></select></div>
+        <div class="field"><label class="label" for="sp-room">Room or area</label><select class="select" id="sp-room" required><option value="">Choose one</option><option>Restroom / bathroom</option><option>Bedroom</option><option>Kitchen</option><option>Living room</option><option>Garage / carport</option><option>Outdoor / perimeter</option><option>Roof</option><option>Other</option></select></div>
         <div class="field full"><label class="label" for="sp-name">Project name <span class="opt">optional</span></label><input class="input" id="sp-name" placeholder="Ground floor restroom renovation"/></div>
       </div>
     </div>
@@ -315,9 +304,9 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
     <div class="fg big-only">
       <span class="fl">Site</span>
       <div class="grid-2">
-        <div class="field"><label class="label" for="sp-floor">Floor level</label><select class="select" id="sp-floor" required><option value="">Choose one</option><option>Ground Floor</option><option>2nd Floor</option><option>3rd Floor</option><option>4th Floor and above</option></select></div>
+        <div class="field"><label class="label" for="sp-floor">Floor level</label><select class="select" id="sp-floor" required><option value="">Choose one</option><option>Ground floor</option><option>2nd floor</option><option>3rd floor</option><option>4th floor and above</option></select></div>
         <div class="field"><label class="label" for="sp-access">Truck access to the site</label><select class="select" id="sp-access" required><option value="">Choose one</option><option>Easily accessible</option><option>Narrow access road</option><option>Limited truck access</option></select></div>
-        <div class="field"><label class="label" for="sp-soil">Soil condition</label><select class="select" id="sp-soil" required><option value="">Choose one</option><option>Normal / Stable</option><option>Soft / Sandy</option><option>Rocky</option><option>Filled / Reclaimed</option><option>Not sure</option></select></div>
+        <div class="field"><label class="label" for="sp-soil">Soil condition</label><select class="select" id="sp-soil" required><option value="">Choose one</option><option>Normal / stable</option><option>Soft / sandy</option><option>Rocky</option><option>Filled / reclaimed</option><option>Not sure</option></select></div>
         <div class="field"><label class="label" for="sp-city">City or municipality</label><input class="input" id="sp-city" placeholder="Caloocan City" required/></div>
       </div>
     </div>
@@ -347,7 +336,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
     <details class="fg prefs">
       <summary class="fl"><span id="prefs-t">Material preferences</span> <span class="opt">optional</span></summary>
       <div class="grid-2" style="margin-top:12px">
-        <div class="field big-only"><label class="label" for="sp-tile">Floor tile</label><select class="select" id="sp-tile"><option value="">Follow my budget</option><option>Standard Ceramic (Economy)</option><option>Porcelain (Mid-range / Premium)</option></select></div>
+        <div class="field big-only"><label class="label" for="sp-tile">Floor tile</label><select class="select" id="sp-tile"><option value="">Follow my budget</option><option>Standard ceramic (Economy)</option><option>Porcelain (Mid-range / Premium)</option></select></div>
         <div class="field big-only"><label class="label" for="sp-fix">Plumbing fixtures</label><select class="select" id="sp-fix"><option value="">Follow my budget</option><option>Economy (local brands)</option><option>Premium (American Standard)</option></select></div>
         <div class="field full"><label class="label" for="sp-notes">Notes for our staff</label><textarea class="textarea" id="sp-notes" placeholder="Special requirements, design preferences, constraints…"></textarea></div>
       </div>
@@ -389,10 +378,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
         <div class="panel-b">
           <div id="p-cats"></div><hr class="pdiv"/>
           <div class="pr"><span>Materials subtotal</span><b id="p-mat"></b></div>
-          <div class="pr"><span id="p-lab-l">Labor (est. 20%)</span><b id="p-lab"></b></div>
-          <div class="pr"><span>Contingency (10%)</span><b id="p-con"></b></div>
           <hr class="pdiv"/>
-          <div class="ptotal"><span>Total</span><b id="p-tot"></b></div>
           <p class="pnote">Material prices come from the live Vreymar catalog (VAT and delivery are added at checkout). Labor and contingency are estimates and vary by contractor. Estimates can be wrong, check quantities with your builder.</p>
           <button class="btn btn-accent btn-block" id="add-all" style="margin-bottom:8px">Add all materials to cart</button>
           <button class="btn btn-outline btn-block" id="print" style="margin-bottom:8px">Print or save as PDF</button>
@@ -401,12 +387,6 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
       </aside>
     </div>
   </div>
-  <div class="foot"><div class="container">
-    <div class="foot-l"><div class="k">Project estimate</div><div class="p" id="f-proj"></div></div>
-    <div class="foot-r"><div class="k">Total budget required</div><div class="v" id="f-tot"></div><div class="n">Materials + labor + 10% contingency</div>
-      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap"><a class="btn btn-outline btn-sm" href="cart.html">View cart</a><button class="btn btn-accent btn-sm" id="add-all-2">Add all to cart</button></div>
-    </div>
-  </div></div>
 </section>
 
 <script src="assets/js/db-config.js"></script>
@@ -429,7 +409,8 @@ VH.ready.then(function(){
     $('input').classList.toggle('is-small', m==='small');
     $('mode').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.m===m));
     $('prefs-t').textContent = m==='small' ? 'Notes for our staff' : 'Material preferences';
-    $('s1-sub').textContent = m==='small' ? 'Small projects only need the size. A sketch on the next step is optional.' : "Next, you'll upload your plan and site details, both are required for an accurate list.";
+    /* area projects: the step list, the plan note and the Continue button already say what comes next */
+    $('s1-sub').textContent = m==='small' ? 'Small projects only need the size. A sketch on the next step is optional.' : '';
     $('to-step-2').textContent = m==='small' ? 'Continue to sketch and options' : 'Continue to plan and site details';
     $('ws-2').querySelector('b').textContent = m==='small' ? 'Sketch and options' : 'Plan and site details';
     $('ws-2').querySelector('span').textContent = m==='small' ? 'Optional sketch, what to include' : 'Blueprint, site and scope';
@@ -488,23 +469,21 @@ VH.ready.then(function(){
         document.querySelectorAll('#sp-inc-s input').forEach(c=>c.checked = inc.includes(c.value));
       }
       $('s2-title').textContent = 'Add a sketch and what to include';
-      $('s2-sub').textContent = 'For: “'+$('prompt').value.trim()+'” · '+sizeText(dims())+' · '+BUD[budget]+'. A sketch is optional for small projects.';
+      $('s2-sub').textContent = 'For: “'+$('prompt').value.trim()+'” · '+sizeText(dims())+' · '+BUD[budget]+'.';
       $('bp-l').textContent = 'Sketch, photo or cut list (optional)';
-      $('up-s').textContent = bp ? $('up-s').textContent : 'Optional';
       goStep(2); checkStep2(); return;
     }
     $('s2-title').textContent = 'Upload your plan and site details';
     $('bp-l').textContent = 'Floor plan or blueprint';
-    if(!bp) $('up-s').textContent = 'Required';
     // pre-select the scope this kind of project usually needs (only the first time)
     const t = Estimator.detectType($('prompt').value, {});
     if(!document.querySelector('#sp-inc input:checked')){
       const inc = (spec && spec.includes) || Estimator.INCLUDE_DEFAULTS[t];
       document.querySelectorAll('#sp-inc input').forEach(c=>c.checked = inc.includes(c.value));
     }
-    const roomGuess = {restroom:'Restroom / Bathroom', kitchen:'Kitchen', fence:'Outdoor / Perimeter', roofing:'Roof'}[t];
+    const roomGuess = {restroom:'Restroom / bathroom', kitchen:'Kitchen', fence:'Outdoor / perimeter', roofing:'Roof'}[t];
     if(roomGuess && !$('sp-room').value) $('sp-room').value = roomGuess;
-    const typeGuess = {fence:'Perimeter Fence / Wall', roofing:'Roof Replacement', flooring:'Flooring Installation Only'}[t];
+    const typeGuess = {fence:'Perimeter fence / wall', roofing:'Roof replacement', flooring:'Flooring installation only'}[t];
     if(typeGuess && !$('sp-ctype').value) $('sp-ctype').value = typeGuess;
     $('s2-sub').textContent = 'For: “'+$('prompt').value.trim()+'” · '+$('sqm').value+' sqm · '+BUD[budget]+'. Everything here is required unless marked optional.';
     goStep(2); checkStep2();
@@ -516,7 +495,7 @@ VH.ready.then(function(){
   let bp = spec && spec.blueprintName ? {name:spec.blueprintName, size:spec.blueprintSize||0, preview:null} : null;
   function showFile(){
     const up=$('up'); up.classList.toggle('has', !!bp); up.classList.remove('err'); $('e-bp').textContent='';
-    if(!bp){ $('up-t').textContent='Click to upload or drag your plan here'; $('up-s').textContent=mode==='small'?'Optional':'Required'; $('up-prev').hidden=true; return; }
+    if(!bp){ $('up-t').textContent='Click to upload or drag your plan here'; $('up-s').textContent=''; $('up-prev').hidden=true; return; }
     $('up-t').textContent = bp.name; $('up-s').textContent = (bp.size?(bp.size/1048576).toFixed(2)+' MB · ':'')+'click to replace';
     if(bp.preview){ $('up-prev').src=bp.preview; $('up-prev').hidden=false; } else $('up-prev').hidden=true;
   }
@@ -643,11 +622,9 @@ VH.ready.then(function(){
     $('s-lab').textContent = pesoShort(result.labor); $('s-labpct').textContent = Math.round(result.laborPct*100)+'% of materials';
     $('s-con').textContent = pesoShort(result.contingency); $('s-tot').textContent = pesoShort(result.grand);
     $('p-cats').innerHTML = result.categories.map(c=>`<div class="pr"><span>${esc(c.label)}</span><b>${pesoShort(c.total)}</b></div>`).join('');
-    $('p-mat').textContent = peso(result.materials); $('p-lab-l').textContent = result.laborPct ? 'Labor (est. '+Math.round(result.laborPct*100)+'%)' : 'Labor'; $('p-lab').textContent = result.laborPct ? peso(result.labor) : 'Not included';
+    /* labor, contingency and the project total show once, in the strip; the panel splits the materials by category */
+    $('p-mat').textContent = peso(result.materials);
     $('s-labpct').textContent = result.laborPct ? Math.round(result.laborPct*100)+'% of materials' : 'not included, DIY';
-    $('p-con').textContent = peso(result.contingency); $('p-tot').textContent = pesoShort(result.grand);
-    $('f-proj').textContent = result.title+', '+(result.small ? sizeText(result.dims) : result.sqm+' sqm')+' · '+BUD[result.budget];
-    $('f-tot').textContent = pesoShort(result.grand);
     result.categories.forEach((c,ci)=>{ const el=$('ct-'+ci); if(el) el.textContent=pesoShort(c.total); });
   }
   function setQty(k, v){
@@ -656,7 +633,7 @@ VH.ready.then(function(){
     document.querySelector(`.qty-num[data-k="${k}"]`).value = it.qty;
     $('lt-'+k).textContent = peso(it.line);
     $('w-'+k).textContent = it.short ? (it.stock?'Only '+it.stock+' in stock':'Currently out of stock') : '';
-    drawTotals(); UI.flash($('lt-'+k)); UI.flash($('p-tot').parentElement);
+    drawTotals(); UI.flash($('lt-'+k)); UI.flash($('p-mat').parentElement);
   }
   $('sections').addEventListener('click', e=>{
     const t = e.target.closest('[data-toggle]'); if(t){ $('sect-'+t.dataset.toggle).classList.toggle('closed'); return; }
@@ -677,7 +654,7 @@ VH.ready.then(function(){
     drawSections();
     UI.toast(`${added} material${added!==1?'s':''} added to cart`+(capped?` (${capped} limited by stock)`:'')+(skipped?` · ${skipped} out of stock`:''), skipped||capped?'warn':'success');
   }
-  $('add-all').onclick = e=>UI.busy(e.currentTarget, addAll); $('add-all-2').onclick = e=>UI.busy(e.currentTarget, addAll);
+  $('add-all').onclick = e=>UI.busy(e.currentTarget, addAll);
   $('print').onclick = ()=>window.print();
   function restart(e){ if(e) e.preventDefault(); $('results').style.display='none'; $('input').style.display='grid'; $('ws-3').className=''; goStep(e && e.currentTarget && e.currentTarget.id==='crumb-back' ? 2 : 1); }
   $('restart').onclick = restart; $('crumb-back').onclick = restart;

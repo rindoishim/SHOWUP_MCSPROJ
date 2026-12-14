@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>My Account | Vreymar Hardware</title>
+<title>My account | Vreymar Hardware</title>
 <link rel="preconnect" href="https://api.fontshare.com"/>
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin/>
 <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet"/>
@@ -91,31 +91,29 @@
 .policy{background:var(--sunken);border-radius:var(--r-md);padding:14px 16px;font-size:14px;line-height:1.6;margin-bottom:12px}
 .policy li{margin-left:18px}
 @media (max-width:900px){.wrap{grid-template-columns:1fr}.side{position:static;padding:6px;border-radius:var(--r-lg)}.prof{display:none}.sn{flex-direction:row;overflow-x:auto;padding:0;scrollbar-width:none}.sn::-webkit-scrollbar{display:none}.sn button,.sn a{white-space:nowrap;width:auto}.stats{grid-template-columns:1fr 1fr}.meta{grid-template-columns:1fr}}
-@media (max-width:600px){.track,.rep-flow{grid-template-columns:repeat(2,1fr)}.reasons{grid-template-columns:1fr}.oh{flex-wrap:wrap;gap:10px}}
+@media (max-width:600px){.track,.rep-flow{grid-template-columns:repeat(2,1fr)}.reasons{grid-template-columns:1fr}.oh{flex-wrap:wrap;gap:10px}.ftabs button{min-height:40px}}
 </style>
 </head>
 <body data-page="account">
 
 <header class="page-header"><div class="container"><div>
   
-  <h1 class="page-title" id="welcome">My account</h1><p class="page-sub">Your orders, deliveries and replacement requests in one place.</p></div></div></header>
+  <h1 class="page-title">My account</h1><p class="page-sub">Your orders, deliveries and replacement requests in one place.</p></div></div></header>
 
 <div class="container wrap">
   <aside class="side">
     <div class="prof"><div class="avatar" id="p-av"></div><b id="p-name"></b><span id="p-email"></span></div>
     <nav class="sn" id="sn" aria-label="Account sections">
       <button data-v="dashboard" class="on">Overview</button>
-      <button data-v="orders">Order history <span class="badge" id="b-orders" style="display:none"></span></button>
+      <button data-v="orders">My orders <span class="badge" id="b-orders" style="display:none"></span></button>
       <button data-v="replacements">Replacements <span class="badge" id="b-reps" style="display:none"></span></button>
       <button data-v="profile">Profile & security</button>
-      <a href="admin/index.html" id="staff-link" style="display:none">Staff portal</a>
-      <a href="#" id="logout" style="color:var(--danger)">Sign out</a>
     </nav>
   </aside>
 
   <main>
     <section class="view on" id="v-dashboard" aria-labelledby="t-dash">
-      <div class="vhead"><h2 class="h2" id="t-dash">Your orders at a glance</h2><p class="h2s">Orders still on the way, and what you've spent with us.</p></div>
+      <div class="vhead"><h2 class="h2" id="t-dash">Overview</h2></div>
       <div class="stats">
         <div class="stat"><div class="l">Orders</div><div class="v" id="st-total">0</div></div>
         <div class="stat"><div class="l">Completed</div><div class="v" id="st-del">0</div></div>
@@ -123,13 +121,10 @@
         <div class="stat"><div class="l">Total spent</div><div class="v" id="st-spent">₱0</div></div>
       </div>
       <div id="dash-active"></div>
-      <div class="vhead" style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;background:var(--accent);margin-top:4px">
-        <div><h3 class="h2" style="font-size:34px">Planning another project?</h3><p class="h2s" style="color:var(--ink)">Get the full material list, priced, before you buy.</p></div>
-        <a class="btn btn-primary" href="estimate.html">Start an estimate</a></div>
     </section>
 
     <section class="view" id="v-orders" aria-labelledby="t-orders">
-      <div class="vhead"><h2 class="h2" id="t-orders">Order history</h2><p class="h2s">Track each order, reorder in one click, or report a problem within 7 days of receiving it.</p></div>
+      <div class="vhead"><h2 class="h2" id="t-orders">My orders</h2><p class="h2s">Track each order, reorder in one click, or report a problem within 7 days of receiving it.</p></div>
       <div class="ftabs" id="ftabs">
         <button data-f="all" class="on">All</button><button data-f="active">On the way</button><button data-f="delivered">Completed</button><button data-f="cancelled">Cancelled</button>
       </div>
@@ -152,7 +147,7 @@
           <div class="field"><label class="label" for="pf-email">Email</label><input class="input" id="pf-email" type="email"/></div>
           <div class="field"><label class="label" for="pf-phone">Mobile number</label><input class="input" id="pf-phone" type="tel"/></div>
           <div class="field full"><label class="label" for="pf-addr">Default delivery address</label><input class="input" id="pf-addr" placeholder="House no., street, barangay"/></div>
-          <div class="field"><label class="label" for="pf-city">City</label><input class="input" id="pf-city"/></div>
+          <div class="field"><label class="label" for="pf-city">City or municipality</label><input class="input" id="pf-city"/></div>
           <div class="field"><label class="label" for="pf-prov">Province</label><input class="input" id="pf-prov"/></div>
         </div>
         <button class="btn btn-primary" id="pf-save">Save changes</button>
@@ -179,7 +174,7 @@
       <div class="field"><span class="label">Which item?</span><div id="rep-items"></div></div>
       <div class="field"><span class="label">What's wrong?</span><div class="reasons">
         <label class="opt"><input type="radio" name="reason" value="Defective item"/><div><b>Defective</b><span>Doesn't work or broken on arrival</span></div></label>
-        <label class="opt"><input type="radio" name="reason" value="Damaged in transit"/><div><b>Damaged in transit</b><span>Damaged during delivery</span></div></label>
+        <label class="opt"><input type="radio" name="reason" value="Damaged in transit"/><div><b>Damaged in transit</b><span>Dented, cracked or crushed</span></div></label>
         <label class="opt"><input type="radio" name="reason" value="Wrong item received"/><div><b>Wrong item</b><span>Different from what was ordered</span></div></label>
         <label class="opt"><input type="radio" name="reason" value="Incomplete order"/><div><b>Incomplete</b><span>Missing parts or quantity</span></div></label>
       </div></div>
@@ -222,9 +217,7 @@ VH.ready.then(function(){
 
   function header(){
     user = Auth.current();
-    $('welcome').textContent = 'Hi, '+user.first+'.';
     $('p-av').textContent = Auth.initials(user); $('p-name').textContent = Auth.fullName(user); $('p-email').textContent = user.email;
-    $('staff-link').style.display = Auth.isStaff(user)?'flex':'none';
   }
   function show(v){
     document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on', x.id==='v-'+v));
@@ -232,7 +225,6 @@ VH.ready.then(function(){
     if(location.hash!=='#'+v) history.replaceState(null,'','#'+v);
   }
   $('sn').addEventListener('click', e=>{ const b=e.target.closest('[data-v]'); if(b) show(b.dataset.v); });
-  $('logout').onclick = e=>{ e.preventDefault(); Auth.logout(); location.href='login.html'; };
 
   const mine = () => Orders.byUser(user.id).sort((a,b)=>new Date(b.placedAt)-new Date(a.placedAt));
   const active = o => !['delivered','cancelled'].includes(o.status);
@@ -266,7 +258,7 @@ VH.ready.then(function(){
         </tbody></table>
         <div class="meta">
           <div><small>${o.method==='pickup'?'Pickup':'Delivery'} schedule</small>${o.schedule?fmtLongDate(o.schedule.date+'T00:00:00')+' · '+esc(o.schedule.slot):'-'}</div>
-          <div><small>Payment</small>${PAY_LABEL[o.pay]||esc(o.pay)} · ${esc(Orders.payInfo(o).text.replace('To verify','Being checked'))}${o.payRef&&!/ref /.test(Orders.payInfo(o).text)?' · Ref '+esc(o.payRef):''}</div>
+          <div><small>Payment</small>${PAY_LABEL[o.pay]||esc(o.pay)} · ${esc(Orders.payInfo(o).text.replace('To verify','Being checked').replace(/ \((on delivery|at pickup)\)$/,''))}${o.payRef&&!/ref /.test(Orders.payInfo(o).text)?' · Ref '+esc(o.payRef):''}</div>
           <div><small>${o.method==='pickup'?'Where':'Deliver to'}</small>${esc(o.address)}</div>
         </div>
         ${reps.length?`<div class="note" style="margin:-4px 0 14px">${reps.length} replacement request${reps.length>1?'s':''} filed for this order. See Replacements.</div>`:''}
@@ -293,7 +285,7 @@ VH.ready.then(function(){
     $('st-spent').textContent = pesoShort(list.filter(o=>o.status!=='cancelled'&&o.status!=='unpaid').reduce((a,o)=>a+o.total,0));
     $('b-orders').style.display = prog?'':'none'; $('b-orders').textContent = prog;
     const act = list.filter(active);
-    $('dash-active').innerHTML = act.length ? act.map(o=>orderCard(o,true)).join('') : `<div class="empty" style="background:var(--paper)"><div class="empty-icon">${Art.cat(12)}</div><div class="empty-title">Nothing on the way</div><p style="margin-bottom:16px">Orders you place will show their progress here.</p><a class="btn btn-primary" href="materials.html">Shop materials</a></div>`;
+    $('dash-active').innerHTML = act.length ? act.map(o=>orderCard(o,true)).join('') : `<div class="empty" style="background:var(--paper)"><div class="empty-icon">${Art.cat(12)}</div><div class="empty-title">Nothing on the way</div><p style="margin-bottom:16px">Orders you place will show their progress here.</p><a class="btn btn-primary" href="products.html">Shop products</a></div>`;
     const shown = list.filter(o=> filter==='all' || (filter==='active'?active(o):o.status===filter));
     $('orders').innerHTML = shown.length ? shown.map(o=>orderCard(o,false)).join('') : `<div class="empty" style="background:var(--paper)"><div class="empty-title">No orders here</div><p>Orders you place online will appear here.</p></div>`;
     const reps = Replacements.byUser(user.id);
@@ -311,7 +303,7 @@ VH.ready.then(function(){
       ${last&&last.note?`<div class="note"><b>Vreymar:</b> ${esc(last.note)}</div>`:''}
       ${r.status==='waiting'?`<div class="wait-box"><span>Waiting ${waited} day${waited!==1?'s':''} for stock. We'll refund you automatically after ${RULES.STOCK_WAIT_DAYS} days, or you can take the refund now.</span><button class="btn btn-sm btn-primary" data-refund="${r.ticket}">Refund me instead (${peso(r.quote)})</button></div>`:''}
       <div class="hint" style="margin-top:10px">Filed ${fmtDateTime(r.filedAt)}</div></div>`; }).join('')
-      : `<div class="empty" style="background:var(--paper)"><div class="empty-title">No requests</div><p>If something you received is defective, damaged, wrong or incomplete, report it from Order history within ${RULES.RETURN_DAYS} days.</p></div>`;
+      : `<div class="empty" style="background:var(--paper)"><div class="empty-title">No requests</div><p>If something you received is defective, damaged, wrong or incomplete, report it from My orders within ${RULES.RETURN_DAYS} days.</p></div>`;
   }
 
   document.addEventListener('click', e=>{
@@ -398,6 +390,8 @@ VH.ready.then(function(){
   };
 
   header(); fillProfile(); render();
+  /* on phones the section tabs scroll sideways: fade the edge so the hidden ones read as "more" */
+  if(matchMedia('(max-width:900px)').matches) UI.fadeRow($('sn'));
   /* Unpaid PayMongo orders: cancel the ones past their deadline, and count down the rest */
   if(VH.Pay.enabled()) VH.Pay.sweep().then(n=>{ if(n) render(); });
   setInterval(()=>{ document.querySelectorAll('[data-left]').forEach(el=>{ const l=VH.Pay.timeLeft(Orders.get(el.dataset.left));
