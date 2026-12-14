@@ -19,7 +19,7 @@
     <button class="btn btn-primary" id="add">Create staff account</button>
   </div>
   <div class="card"><div class="tbl-wrap"><table>
-    <thead><tr><th class="l">User</th><th>Username</th><th>Role</th><th>Contact</th><th>Orders</th><th>Joined</th><th style="width:150px">Actions</th></tr></thead>
+    <thead><tr><th class="l">User</th><th>Username</th><th>Role</th><th>Contact</th><th>Orders</th><th>Joined</th><th style="width:250px">Actions</th></tr></thead>
     <tbody id="tbody"></tbody></table></div></div>
   <div class="card" style="margin-top:16px"><div class="card-head"><span class="card-title">Role permissions</span></div><div class="tbl-wrap"><table>
     <thead><tr><th>Module</th><th>Admin</th><th>Cashier</th><th>Inventory Staff</th><th>Customer</th></tr></thead><tbody id="perm"></tbody></table></div></div>
@@ -60,16 +60,18 @@ VH.ready.then(function(){
       <div class="stat red"><div class="stat-l">Admins</div><div class="stat-v">${us.filter(u=>u.role==='ADMIN').length}</div></div>`;
     const q=$('q').value.trim().toLowerCase(), r=$('f-role').value;
     const l = us.filter(u=>(!r||u.role===r)&&(!q||[u.first,u.last,u.email,u.username].join(' ').toLowerCase().includes(q)));
-    $('tbody').innerHTML = l.length ? l.map(u=>`<tr>
-      <td class="l"><div style="display:flex;align-items:center;gap:10px"><div class="avatar" style="width:32px;height:32px;font-size:12px">${esc(Auth.initials(u))}</div><div><b>${esc(Auth.fullName(u))}</b>${u.id===user.id?' <span class="badge b-yellow">You</span>':''}<div class="muted" style="font-size:12px">${esc(u.email)}</div></div></div></td>
+    const off = u => u.status && u.status!=='ACTIVE';
+    $('tbody').innerHTML = l.length ? l.map(u=>`<tr${off(u)?' style="opacity:.6"':''}>
+      <td class="l"><div style="display:flex;align-items:center;gap:10px"><div class="avatar" style="width:32px;height:32px;font-size:12px">${esc(Auth.initials(u))}</div><div><b>${esc(Auth.fullName(u))}</b>${u.id===user.id?' <span class="badge b-yellow">You</span>':''}${off(u)?' <span class="badge b-gray">Deactivated</span>':''}<div class="muted" style="font-size:12px">${esc(u.email)}</div></div></div></td>
       <td><code>${esc(u.username)}</code></td><td><span class="badge ${RB[u.role]}">${ROLES[u.role]}</span></td>
       <td class="muted">${esc(u.contact||'-')}</td>
       <td>${u.role==='CUSTOMER'?Orders.byUser(u.id).length:'-'}</td><td class="muted" style="font-size:12.5px">${fmtDate(u.createdAt)}</td>
-      <td><button class="icon-btn" data-edit="${u.id}" title="Edit">Edit</button> <button class="icon-btn" data-reset="${u.id}" title="Reset password">Reset password</button></td></tr>`).join('') : '<tr><td colspan="7" class="empty">No users match.</td></tr>';
+      <td><button class="icon-btn" data-edit="${u.id}" title="Edit">Edit</button> <button class="icon-btn" data-reset="${u.id}" title="Reset password">Reset password</button>${u.id===user.id?'':` <button class="icon-btn" data-status="${u.id}" style="${off(u)?'':'color:var(--danger)'}">${off(u)?'Reactivate':'Deactivate'}</button>`}</td></tr>`).join('') : '<tr><td colspan="7" class="empty">No users match.</td></tr>';
     const mods = [['dashboard','Dashboard'],['pos','Point of Sale'],['inventory','Inventory'],['orders','Orders, deliveries & replacements'],['reports','Reports'],['users','Manage users']];
     const yes = '<span style="color:var(--success);font-weight:600">✓</span>', no = '<span class="muted">-</span>';
     $('perm').innerHTML = mods.map(([k,l])=>`<tr><td><b>${l}</b></td>${['ADMIN','CASHIER','INVENTORY_STAFF','CUSTOMER'].map(r=>`<td>${ACCESS[r].includes(k)?yes:no}</td>`).join('')}</tr>`).join('') +
-      `<tr><td><b>Online store, cart, Estimate AI, own orders</b></td><td>${yes}</td><td>${yes}</td><td>${yes}</td><td>${yes}</td></tr>`;
+      `<tr><td><b>Browse the online store, Estimate AI</b></td><td>${yes}</td><td>${yes}</td><td>${yes}</td><td>${yes}</td></tr>` +
+      `<tr><td><b>Cart, checkout, own orders & requests</b></td><td>${no}</td><td>${no}</td><td>${no}</td><td>${yes}</td></tr>`;
   }
   ['q','f-role'].forEach(id=>$(id).addEventListener(id==='q'?'input':'change',render));
 
@@ -106,7 +108,10 @@ VH.ready.then(function(){
     Admin.closeModal('um'); render();
   };
   $('tbody').onclick = async e=>{
-    const ed=e.target.closest('[data-edit]'), rs=e.target.closest('[data-reset]');
+    const ed=e.target.closest('[data-edit]'), rs=e.target.closest('[data-reset]'), st=e.target.closest('[data-status]');
+    if(st){ const u=Auth.users().find(x=>x.id===+st.dataset.status); const on=u.status!=='ACTIVE';
+      if(!on && !await Admin.confirm('Deactivate '+Auth.fullName(u)+'?','They are signed out right away and can\'t sign in until an admin reactivates the account. Their orders and sales stay on record.','Deactivate',true)) return;
+      Auth.update(u.id,{status:on?'ACTIVE':'INACTIVE'}); Admin.toast(Auth.fullName(u)+(on?' can sign in again.':' is deactivated.'), on?'success':'danger'); render(); return; }
     if(ed) open(+ed.dataset.edit);
     if(rs){ const u=Auth.users().find(x=>x.id===+rs.dataset.reset); if(!await Admin.confirm('Reset password for '+Auth.fullName(u)+'?','A new temporary password will be generated and shown once.','Reset')) return;
       const pw=genPw(); Auth.update(u.id,{password:pw}); await Admin.confirm('Temporary password','New password for '+u.username+': '+pw+'. Share it privately and ask them to change it.','Done'); }
