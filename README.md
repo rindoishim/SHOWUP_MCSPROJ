@@ -43,7 +43,37 @@ Then open http://localhost:8080. The site starts at the sign-in page: customers 
 
 - `assets/js/store.js` is the single data layer. Products, users, orders, POS transactions, replacements and the stock log all live here, so a POS sale or an online order immediately changes the stock seen in the catalog, inventory and reports.
 - `assets/js/estimator.js` is the estimation engine. It uses standard Philippine construction ratios (for example 12.5 CHB/sqm, about 11 tiles/sqm at 30×30, adhesive coverage) and prices every line from the live catalog. To swap in an LLM later, have it return the project type, area and includes, then call `Estimator.generate()`.
-- Data is kept in browser `localStorage`, which suits a prototype or demo. For production, replace the `read`/`write` functions in `store.js` with calls to your backend API and database. Run `VH.seed(true)` in the browser console to reset the demo data.
+- Data is stored in a **Supabase (PostgreSQL) database** when `assets/js/db-config.js` has the project URL and key (see "Database (Supabase)" below). Without it, the site runs as an offline demo that saves to the browser's `localStorage`; run `VH.seed(true)` in the browser console to reset that demo data.
+
+## Database (Supabase)
+
+The back end is Supabase: a hosted PostgreSQL database with an auto-generated REST API and server-side functions.
+
+**Tables** (`supabase/schema.sql`): `categories`, `products`, `users`, `orders`, `transactions` (POS), `replacements`, `stock_log`.
+
+**Server-side functions**
+- `vh_login`: checks a username/email and password against the stored bcrypt hash
+- `vh_create_user`, `vh_set_password`, `vh_change_password`: create accounts and change passwords, always hashing them
+- `vh_adjust_stock`: changes stock in one locked step and writes the audit log, so two tills selling at the same time can't overwrite each other
+
+The password hash column can't be read or written through the API at all.
+
+**How the website uses it** (`assets/js/store.js`)
+1. When a page opens, `VH.ready` loads the tables from Supabase. Pages wait for it before drawing.
+2. Pages read from that loaded copy.
+3. Every save sends only the rows and fields that changed, in order. If a save fails, a red message appears.
+4. The login session, the cart and held POS sales stay on the device.
+
+### Set up (once)
+1. Create a free project at supabase.com. Choose the region Southeast Asia (Singapore).
+2. Open **SQL Editor → New query**, paste all of `supabase/schema.sql`, and click **Run**.
+3. Do the same with `supabase/seed.sql` to load the products, demo accounts and sample sales.
+4. Go to **Project Settings → API Keys** and copy the **Project URL** and the **publishable / anon** key into `assets/js/db-config.js`. Never use the `service_role` / secret key here.
+5. Push to GitHub. The live site now uses the database.
+
+**To reset the data**, run `schema.sql` then `seed.sql` again. This erases everything.
+
+**Before going live:** the prototype lets the website's public key read and write the store tables (row-level security policies `prototype access`). The next step is to move logins to Supabase Auth and limit each table by role.
 
 ## Design system (Nov 2026 redesign)
 - Look: "The shelf, catalogued". Every product sits on a tile in the colour of its material (concrete, steel, PVC blue, copper, clay, safety yellow, lumber, moss). Details are in `DESIGN.md`.

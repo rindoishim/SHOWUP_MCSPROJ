@@ -230,12 +230,13 @@ html .t-img img{mix-blend-mode:normal}
   <div class="modal-body" id="held-list"></div>
 </div></div>
 
+<script src="../assets/js/db-config.js"></script>
 <script src="../assets/js/store.js"></script>
 <script src="../assets/js/photos.js"></script>
 <script src="../assets/js/art.js"></script>
 <script src="../assets/js/admin.js"></script>
 <script>
-(function(){
+VH.ready.then(function(){
   const user = Admin.init('pos','Point of Sale'); if(!user) return;
   const {Catalog, Sales, Auth, CAT_COLORS, RULES, PAY_LABEL, peso, pesoShort, esc, fmtDateTime, downloadCSV} = VH;
   const $ = id => document.getElementById(id);
@@ -469,7 +470,7 @@ html .t-img img{mix-blend-mode:normal}
   }
   todayChips(); renderPills(); renderTiles(); renderCart(); heldCount();
   $('q').focus();
-})();
+});
 </script>
 </body>
 </html>

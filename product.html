@@ -221,12 +221,13 @@
 
 <div class="buy-bar" id="buy-bar"><button class="btn btn-outline" type="button" id="add-m">Add to cart</button><button class="btn btn-accent" type="button" id="buy-m">Buy now</button></div>
 
+<script src="assets/js/db-config.js"></script>
 <script src="assets/js/store.js"></script>
 <script src="assets/js/photos.js"></script>
 <script src="assets/js/art.js"></script>
 <script src="assets/js/site.js"></script>
 <script>
-(function(){
+VH.ready.then(function(){
   const { Catalog, Cart, Orders, Reports, RULES, PROMOS, TIME_SLOTS, peso, esc } = VH;
   const $ = id => document.getElementById(id);
   const id = +new URLSearchParams(location.search).get('id');
@@ -397,7 +398,7 @@
   $('also').addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.classList.contains('p-card')) location.href = 'product.html?id=' + ev.target.dataset.id; });
 
   document.addEventListener('vh:cart', inCart);
-})();
+});
 </script>
 </body>
 </html>

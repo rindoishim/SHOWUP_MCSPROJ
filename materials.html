@@ -140,12 +140,13 @@
   </div>
 </div>
 
+<script src="assets/js/db-config.js"></script>
 <script src="assets/js/store.js"></script>
 <script src="assets/js/photos.js"></script>
 <script src="assets/js/art.js"></script>
 <script src="assets/js/site.js"></script>
 <script>
-(function(){
+VH.ready.then(function(){
   const {Catalog, CAT_COLORS, peso, esc} = VH;
   const PER = 12;
   const params = new URLSearchParams(location.search);
@@ -264,7 +265,7 @@
 
   renderCats(); render();
   if(params.get('view')) location.replace('product.html?id=' + encodeURIComponent(params.get('view')));
-})();
+});
 </script>
 </body>
 </html>

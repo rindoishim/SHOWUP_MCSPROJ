@@ -205,6 +205,7 @@
   </div>
 </div>
 
+<script src="assets/js/db-config.js"></script>
 <script src="assets/js/store.js"></script>
 <script src="assets/js/payment-config.js"></script>
 <script src="assets/js/paymongo.js"></script>
@@ -212,7 +213,7 @@
 <script src="assets/js/art.js"></script>
 <script src="assets/js/site.js"></script>
 <script>
-(function(){
+VH.ready.then(function(){
   const {Auth, Orders, Replacements, Cart, RULES, ORDER_FLOW, PAY_LABEL, statusLabel, peso, pesoShort, esc, fmtDate, fmtDateTime, fmtLongDate} = VH;
   const $ = id => document.getElementById(id);
   let user = Auth.current();
@@ -385,11 +386,13 @@
     Auth.update(user.id,{first:$('pf-first').value.trim(),last:$('pf-last').value.trim(),email,contact:phone,address:$('pf-addr').value.trim(),city:$('pf-city').value.trim(),province:$('pf-prov').value.trim()});
     header(); fillProfile(); al('pf-alert','Saved.','success');
   };
-  $('pw-save').onclick = ()=>{
-    if($('pw-cur').value!==Auth.current().password) return al('pw-alert','Current password is incorrect.','error');
+  $('pw-save').onclick = async ()=>{
+    if(!$('pw-cur').value) return al('pw-alert','Enter your current password.','error');
     if($('pw-new').value.length<8) return al('pw-alert','New password must be at least 8 characters.','error');
     if($('pw-new').value!==$('pw-new2').value) return al('pw-alert','New passwords do not match.','error');
-    Auth.update(user.id,{password:$('pw-new').value}); ['pw-cur','pw-new','pw-new2'].forEach(i=>$(i).value='');
+    const r = await Auth.changePassword(user.id, $('pw-cur').value, $('pw-new').value); // checked by the database
+    if(!r.ok) return al('pw-alert', r.msg, 'error');
+    ['pw-cur','pw-new','pw-new2'].forEach(i=>$(i).value='');
     al('pw-alert','Password updated.','success');
   };
 
@@ -400,7 +403,7 @@
     if(l) el.textContent=l; else { el.removeAttribute('data-left'); VH.Pay.sweep().then(render); } }); }, 1000);
   const h = location.hash.slice(1); if(['dashboard','orders','replacements','profile'].includes(h)) show(h);
   window.addEventListener('hashchange', ()=>{ const v=location.hash.slice(1); if(document.getElementById('v-'+v)) show(v); });
-})();
+});
 </script>
 </body>
 </html>

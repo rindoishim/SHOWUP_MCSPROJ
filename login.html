@@ -148,11 +148,12 @@ body{background:var(--ground)}
   </div>
 </div>
 
+<script src="assets/js/db-config.js"></script>
 <script src="assets/js/store.js"></script>
 <script src="assets/js/auth-config.js"></script>
 <script src="assets/js/site.js"></script>
 <script>
-(function(){
+VH.ready.then(function(){
   const {Auth} = VH;
   const $ = id => document.getElementById(id);
   const next = new URLSearchParams(location.search).get('next');
@@ -247,12 +248,12 @@ body{background:var(--ground)}
     if(!id){ $('l-id').classList.add('error'); return alertMsg('Enter your email or username.'); }
     if(!pw){ $('l-pw').classList.add('error'); return alertMsg('Enter your password.'); }
     const btn=$('l-btn'); btn.disabled=true; btn.innerHTML='<span class="spinner"></span>';
-    setTimeout(()=>{
-      const r = Auth.login(id, pw, $('l-rem').checked);
+    // the database checks the password (see vh_login in supabase/schema.sql)
+    Auth.login(id, pw, $('l-rem').checked).then(r=>{
       btn.disabled=false; btn.textContent='Sign in';
       if(!r.ok){ $('l-id').classList.add('error'); $('l-pw').classList.add('error'); return alertMsg(r.msg); }
       alertMsg('Welcome, '+r.user.first+'!','success'); go(r.user);
-    }, 400);
+    });
   };
 
   const COLORS=['#C93A3A','#E8A020','#2F64C4','#1E8A4C'], LBL=['Weak','Fair','Strong','Very strong'];
@@ -261,7 +262,7 @@ body{background:var(--ground)}
     document.querySelectorAll('.bars i').forEach((b,i)=>b.style.background=i<s?COLORS[s-1]:'');
     $('pw-lbl').textContent = s?LBL[s-1]+' password':'At least 8 characters, with a number and a symbol'; $('pw-lbl').style.color = s?COLORS[s-1]:'';
   };
-  $('f-reg').onsubmit = e=>{
+  $('f-reg').onsubmit = async e=>{
     e.preventDefault(); clear();
     const d = {first:$('r-first').value.trim(), last:$('r-last').value.trim(), email:$('r-email').value.trim(), contact:$('r-phone').value.replace(/[\s-]/g,''), password:$('r-pw').value};
     const bad = (id,m)=>{ $(id).classList.add('error'); $(id).focus(); alertMsg(m); };
@@ -274,8 +275,11 @@ body{background:var(--ground)}
     if(!$('r-terms').checked) return alertMsg('Please agree to the Terms & Conditions to continue.');
     const r = Auth.register(d);
     if(!r.ok) return bad('r-email', r.msg);
-    Auth.login(d.email, d.password, false);
-    alertMsg('Account created. Welcome to Vreymar, '+d.first+'!','success'); go(r.user);
+    const btn=$('r-btn'); btn.disabled=true;
+    const li = await Auth.login(d.email, d.password, false); // waits for the new account to be saved first
+    btn.disabled=false;
+    if(!li.ok) return alertMsg('Your account could not be saved: '+li.msg);
+    alertMsg('Account created. Welcome to Vreymar, '+d.first+'!','success'); go(li.user);
   };
 
   $('forgot').onclick = ()=>{ $('fp-email').value=$('l-id').value.includes('@')?$('l-id').value:''; UI.openModal('fp-modal'); };
@@ -284,7 +288,7 @@ body{background:var(--ground)}
     if(!/^\S+@\S+\.\S+$/.test(em)) return UI.toast('Enter a valid email address.','danger');
     UI.closeModal('fp-modal'); UI.toast('If '+em+' is registered, a reset link has been sent.','success');
   };
-})();
+});
 </script>
 </body>
 </html>

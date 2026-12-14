@@ -93,13 +93,14 @@
   <div class="modal-foot"><button class="btn btn-ghost" data-close="rm">Cancel</button><button class="btn" id="rm-ok"></button></div>
 </div></div>
 
+<script src="../assets/js/db-config.js"></script>
 <script src="../assets/js/store.js"></script>
 <script src="../assets/js/payment-config.js"></script>
 <script src="../assets/js/paymongo.js"></script>
 <script src="../assets/js/art.js"></script>
 <script src="../assets/js/admin.js"></script>
 <script>
-(function(){
+VH.ready.then(function(){
   const user = Admin.init('orders','Orders & Deliveries'); if(!user) return;
   const {Orders, Replacements, Catalog, Auth, ORDER_FLOW, ORDER_LABEL, PAY_LABEL, statusLabel, peso, pesoShort, esc, fmtDate, fmtDateTime, fmtLongDate, downloadCSV} = VH;
   const $ = id => document.getElementById(id);
@@ -288,7 +289,7 @@
   /* Cancel online orders whose time to pay ran out (releases their reserved stock) */
   if(VH.Pay.enabled()) VH.Pay.sweep().then(n=>{ if(n) refresh(); });
   const h = location.hash.slice(1); if(['orders','deliveries','reps'].includes(h)) tab(h);
-})();
+});
 </script>
 </body>
 </html>

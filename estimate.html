@@ -409,13 +409,14 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
   </div></div>
 </section>
 
+<script src="assets/js/db-config.js"></script>
 <script src="assets/js/store.js"></script>
 <script src="assets/js/photos.js"></script>
 <script src="assets/js/art.js"></script>
 <script src="assets/js/site.js"></script>
 <script src="assets/js/estimator.js"></script>
 <script>
-(function(){
+VH.ready.then(function(){
   const {Catalog, CAT_COLORS, peso, pesoShort, esc} = VH;
   const $ = id => document.getElementById(id);
   const BUD = {eco:'Economy',mid:'Mid-range',pre:'Premium'};
@@ -688,7 +689,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
   updateDetected(); restoreSpec();
   // shortcuts (home slip, saved links) never skip the plan: they prefill step 1 and open step 2
   if(P.get('go')==='1' && P.get('q')) $('to-step-2').click();
-})();
+});
 </script>
 </body>
 </html>

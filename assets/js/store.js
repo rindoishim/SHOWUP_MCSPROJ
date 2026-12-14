@@ -24,14 +24,151 @@
     held: 'vh_held_orders'
   };
 
-  /* ---------- storage helpers ---------- */
+  /* ==========================================================================
+     Storage: Supabase (PostgreSQL) database
+     When db-config.js has the project URL and key, every shared record (products,
+     users, orders, POS sales, replacements, stock log) lives in the database:
+       1. On page load, VH.ready loads the tables from Supabase into memory.
+       2. Pages read from that copy (fast, no waiting on every click).
+       3. Every save sends only the rows and fields that changed to Supabase, in order.
+       4. Stock changes and passwords go through server-side functions (see supabase/schema.sql).
+     Only the login session, the cart and held POS sales stay on the device.
+     With no db-config, it falls back to browser localStorage (offline demo mode).
+     ========================================================================== */
+  const DBC = global.VH_DB || {};
+  const DB_URL = String(DBC.url || '').replace(/\/+$/, '');
+  const ONLINE = Boolean(DB_URL && DBC.key);
+  const MEM = {};   // table key -> JSON text of the rows, as the pages see them
+  const SNAP = {};  // table key -> Map(primary key -> JSON text) as last saved, to find what changed
+
+  /* JS field -> database column. Fields not listed are kept in the row's "extra" JSON column. */
+  const cols = s => s.split(/\s+/).filter(Boolean).map(p => { const [js, col] = p.split(':'); return [js, col || js]; });
+  const TABLES = {
+    [K.categories]: { table: 'categories', pk: 'id', order: 'id', cols: cols('id name icon color desc:description') },
+    [K.products]: { table: 'products', pk: 'id', order: 'id', cols: cols('id sku name catId:cat_id homeCatId:home_cat_id price cost stock threshold unit brand rating badge orig desc:description location img') },
+    [K.users]: { table: 'users', pk: 'id', order: 'id', secret: 'password', cols: cols('id first:first_name last:last_name email username contact address city province role status createdAt:created_at picture oauth') },
+    [K.orders]: { table: 'orders', pk: 'ref', order: 'placed_at.desc', cols: cols('ref userId:user_id customer phone email method address notes placedAt:placed_at items subtotal promo discount fee vat total pay payRef:pay_ref proof schedule status history payment receipt paidAt:paid_at') },
+    [K.tx]: { table: 'transactions', pk: 'ref', order: 'at', cols: cols('ref at customer items subtotal discPct:disc_pct discount vat total payMethod:pay_method tendered payRef:pay_ref cashier') },
+    [K.reps]: { table: 'replacements', pk: 'ticket', order: 'filed_at', cols: cols('ticket userId:user_id customer phone orderRef:order_ref itemId:item_id itemName:item_name sku qty unitPrice:unit_price quote reason resolution ifUnavailable:if_unavailable desc:description status filedAt:filed_at notes') },
+    [K.stocklog]: { table: 'stock_log', pk: null, order: 'at.desc', limit: 500, noExtra: true, noDelete: true, cols: cols('at id:product_id sku name before:qty_before after:qty_after delta reason by:done_by') }
+  };
+  const keyOf = (T, o) => T.pk ? String(o[T.pk]) : [o.at, o.id, o.delta, o.reason].join('|');
+  function toRow(T, o) {
+    const row = {}, extra = {};
+    const known = new Set(T.cols.map(c => c[0]));
+    T.cols.forEach(([js, col]) => { if (o[js] !== undefined) row[col] = o[js]; });
+    Object.keys(o).forEach(k => { if (!known.has(k) && k !== T.secret && o[k] !== undefined) extra[k] = o[k]; });
+    if (!T.noExtra) row.extra = extra;
+    return row;
+  }
+  function fromRow(T, r) {
+    const o = Object.assign({}, r.extra || {});
+    T.cols.forEach(([js, col]) => { if (r[col] !== undefined && r[col] !== null) o[js] = r[col]; else if (r[col] === null && !(js in o)) o[js] = null; });
+    return o;
+  }
+
+  /* --- talking to Supabase (its REST API, PostgREST) --- */
+  const headers = () => {
+    const h = { apikey: DBC.key, 'Content-Type': 'application/json' };
+    if (!/^sb_/.test(DBC.key)) h.Authorization = 'Bearer ' + DBC.key; // legacy anon JWT key
+    return h;
+  };
+  async function api(path, opts) {
+    opts = opts || {};
+    const body = opts.body === undefined ? undefined : JSON.stringify(opts.body);
+    const res = await fetch(DB_URL + '/rest/v1/' + path, {
+      method: opts.method || 'GET', headers: Object.assign(headers(), opts.prefer ? { Prefer: opts.prefer } : {}), body,
+      keepalive: !!body && body.length < 60000 // lets a save finish even if the page changes right after
+    });
+    const text = await res.text();
+    const json = text ? (() => { try { return JSON.parse(text); } catch (e) { return text; } })() : null;
+    if (!res.ok) throw new Error((json && (json.message || json.hint)) || ('Database error ' + res.status));
+    return json;
+  }
+  const rpc = (fn, args) => api('rpc/' + fn, { method: 'POST', body: args });
+
+  /* Saves run one after another so they reach the database in the order they happened */
+  let queue = Promise.resolve(), pending = 0;
+  function enqueue(job, what) {
+    pending++;
+    const p = queue.then(job);
+    queue = p.catch(err => {
+      console.error('Database save failed (' + what + '):', err);
+      document.dispatchEvent(new CustomEvent('vh:dberror', { detail: { what, message: err.message } }));
+    }).finally(() => { pending--; });
+    return p;
+  }
+
+  /* Send the difference between what was last saved and the new list */
+  function sync(key, list) {
+    const T = TABLES[key]; const prev = SNAP[key] || new Map(); const next = new Map();
+    const inserts = [], patches = [], secrets = [];
+    list.forEach(o => {
+      const id = keyOf(T, o); const clean = Object.assign({}, o);
+      if (T.secret) delete clean[T.secret];
+      const s = JSON.stringify(clean); next.set(id, s);
+      if (!prev.has(id)) inserts.push(o);
+      else {
+        if (prev.get(id) !== s) {
+          const a = toRow(T, JSON.parse(prev.get(id))), b = toRow(T, clean), diff = {};
+          Object.keys(b).forEach(c => { if (JSON.stringify(a[c]) !== JSON.stringify(b[c])) diff[c] = b[c]; });
+          Object.keys(a).forEach(c => { if (!(c in b) && c !== 'extra') diff[c] = null; });
+          if (Object.keys(diff).length) patches.push([o[T.pk], diff]);
+        }
+        if (T.secret && o[T.secret]) secrets.push(o);
+      }
+    });
+    const deletes = T.noDelete ? [] : [...prev.keys()].filter(id => !next.has(id));
+    SNAP[key] = next;
+    if (T.secret) MEM[key] = JSON.stringify(list.map(o => { const c = Object.assign({}, o); delete c[T.secret]; return c; }));
+    if (!inserts.length && !patches.length && !deletes.length && !secrets.length) return;
+    enqueue(async () => {
+      if (T.table === 'users') {
+        for (const u of inserts) await rpc('vh_create_user', { acct: toRow(T, u), pw: u.password || Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(36)).join('') });
+        for (const u of secrets) await rpc('vh_set_password', { uid: u.id, pw: u.password });
+      } else if (inserts.length) {
+        // plain insert: if another device already used this number, the database refuses instead of overwriting
+        await api(T.table, { method: 'POST', body: inserts.map(o => toRow(T, o)), prefer: 'return=minimal' });
+      }
+      const pkCol = T.pk && T.cols.find(c => c[0] === T.pk)[1];
+      for (const [id, diff] of patches) await api(T.table + '?' + pkCol + '=eq.' + encodeURIComponent(id), { method: 'PATCH', body: diff, prefer: 'return=minimal' });
+      for (const id of deletes) await api(T.table + '?' + pkCol + '=eq.' + encodeURIComponent(id), { method: 'DELETE', prefer: 'return=minimal' });
+    }, T.table);
+  }
+
+  /* Load every shared table once per page */
+  async function load() {
+    await Promise.all(Object.entries(TABLES).map(async ([key, T]) => {
+      const select = T.cols.map(c => c[1]).concat(T.noExtra ? [] : ['extra']).join(',');
+      const rows = await api(T.table + '?select=' + select + '&order=' + T.order + (T.limit ? '&limit=' + T.limit : ''));
+      const list = rows.map(r => fromRow(T, r));
+      MEM[key] = JSON.stringify(list);
+      SNAP[key] = new Map(list.map(o => [keyOf(T, o), JSON.stringify(o)]));
+    }));
+  }
+  function showDbDown(err) {
+    console.error('Could not load data from the database:', err);
+    const box = document.createElement('div');
+    box.setAttribute('role', 'alert');
+    box.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;background:#f6f5f2;font:16px/1.5 system-ui,sans-serif;color:#222;text-align:center';
+    box.innerHTML = '<div style="max-width:440px"><h2 style="margin:0 0 8px;font-size:22px">Can\'t reach the store database</h2><p style="margin:0 0 16px">Check your internet connection, then try again.</p><button style="padding:10px 18px;border-radius:999px;border:0;background:#222;color:#fff;font-weight:700;cursor:pointer" onclick="location.reload()">Try again</button><p style="margin:16px 0 0;font-size:13px;color:#777">' + esc(err.message || err) + '</p></div>';
+    (document.body || document.documentElement).appendChild(box);
+  }
+
   function read(key, def) {
+    if (ONLINE && TABLES[key]) return key in MEM ? JSON.parse(MEM[key]) : def;
     try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : def; }
     catch (e) { return def; }
   }
   function write(key, val) {
+    if (ONLINE && TABLES[key]) { MEM[key] = JSON.stringify(val); sync(key, val); return true; }
     try { localStorage.setItem(key, JSON.stringify(val)); return true; }
     catch (e) { console.warn('Storage full or blocked', e); return false; }
+  }
+  /* Change the in-memory copy without sending it (the server already did the change) */
+  function keepLocal(key, list) {
+    const T = TABLES[key]; MEM[key] = JSON.stringify(list);
+    SNAP[key] = new Map(list.map(o => [keyOf(T, o), JSON.stringify(o)]));
   }
 
   /* ---------- formatting ---------- */
@@ -367,6 +504,10 @@
   }
 
   function seed(force) {
+    if (ONLINE) { // the database is filled once with supabase/seed.sql
+      if (force) console.warn('VH.seed(true) only resets the offline demo. To reset the database, run supabase/schema.sql then supabase/seed.sql in the Supabase SQL Editor.');
+      return;
+    }
     if (!force && read(K.version, 0) === SEED_VERSION) return;
     const products = JSON.parse(JSON.stringify(SEED_PRODUCTS));
     write(K.categories, SEED_CATEGORIES);
@@ -408,9 +549,17 @@
       if (!p) return null;
       const before = p.stock;
       p.stock = Math.max(0, before + delta);
+      const entry = { at: new Date().toISOString(), id: p.id, sku: p.sku, name: p.name, before, after: p.stock, delta: p.stock - before, reason: reason || '', by: by || 'System' };
+      if (ONLINE) {
+        // The database changes the count itself (vh_adjust_stock), so two tills selling at once both count
+        keepLocal(K.products, list);
+        keepLocal(K.stocklog, [entry, ...read(K.stocklog, [])].slice(0, 500));
+        enqueue(() => rpc('vh_adjust_stock', { pid: p.id, change: delta, why: reason || '', who: by || 'System' }), 'stock');
+        return p;
+      }
       Catalog.saveProducts(list);
       const log = read(K.stocklog, []);
-      log.unshift({ at: new Date().toISOString(), id: p.id, sku: p.sku, name: p.name, before, after: p.stock, delta: p.stock - before, reason: reason || '', by: by || 'System' });
+      log.unshift(entry);
       write(K.stocklog, log.slice(0, 500));
       return p;
     },
@@ -428,7 +577,21 @@
       const u = Auth.users().find(x => x.id === id);
       return u && u.status === 'ACTIVE' ? u : null;
     },
-    login(identifier, password, remember) {
+    /* Returns a Promise. Online, the database checks the password against its bcrypt hash (vh_login). */
+    async login(identifier, password, remember) {
+      if (ONLINE) {
+        let r;
+        try { r = await enqueue(() => rpc('vh_login', { identifier: String(identifier || ''), pw: String(password || '') }), 'login'); }
+        catch (e) { return { ok: false, msg: 'Could not reach the store database. Check your connection and try again.' }; }
+        if (!r || !r.ok) return { ok: false, msg: (r && r.msg) || 'Incorrect email/username or password.' };
+        const u = fromRow(TABLES[K.users], r.user);
+        const users = Auth.users(); const i = users.findIndex(x => x.id === u.id);
+        if (i < 0) users.push(u); else users[i] = u;
+        keepLocal(K.users, users);
+        sessionStorage.setItem(K.session, u.id);
+        if (remember) localStorage.setItem(K.session, u.id); else localStorage.removeItem(K.session);
+        return { ok: true, user: u };
+      }
       const idf = String(identifier || '').trim().toLowerCase();
       const u = Auth.users().find(x => x.email.toLowerCase() === idf || (x.username || '').toLowerCase() === idf);
       if (!u || u.password !== password) return { ok: false, msg: 'Incorrect email/username or password.' };
@@ -466,6 +629,16 @@
       return { ok: true, user: u, created };
     },
     logout() { sessionStorage.removeItem(K.session); localStorage.removeItem(K.session); },
+    /* Customer changes their own password. Returns a Promise of { ok, msg }. */
+    async changePassword(id, oldPw, newPw) {
+      if (ONLINE) {
+        try { return await enqueue(() => rpc('vh_change_password', { uid: Number(id), old_pw: oldPw, new_pw: newPw }), 'password'); }
+        catch (e) { return { ok: false, msg: 'Could not reach the store database. Try again.' }; }
+      }
+      const u = Auth.users().find(x => x.id === Number(id));
+      if (!u || u.password !== oldPw) return { ok: false, msg: 'Current password is incorrect.' };
+      Auth.update(id, { password: newPw }); return { ok: true };
+    },
     register(data) {
       const users = Auth.users();
       const email = data.email.trim().toLowerCase();
@@ -757,7 +930,13 @@
 
   seed(false);
 
+  /* Pages wait for this before they draw anything: it resolves once the database tables are loaded */
+  const ready = ONLINE ? load().catch(err => { showDbDown(err); return new Promise(() => {}); }) : Promise.resolve();
+  /* Warn before leaving while saves are still on their way to the database */
+  global.addEventListener('beforeunload', e => { if (pending > 0) { e.preventDefault(); e.returnValue = ''; } });
+
   global.VH = {
+    ready, online: ONLINE, pendingSaves: () => pending, flush: () => queue,
     K, RULES, PROMOS, ROLES, ACCESS, CAT_COLORS, ORDER_FLOW, ORDER_LABEL, PAY_LABEL, TIME_SLOTS, PICKUP_SLOTS, statusLabel,
     read, write, seed, peso, pesoShort, esc, fmtDate, fmtDateTime, fmtLongDate, daysAgo, downloadCSV,
     Catalog, Auth, Cart, Orders, Sales, Replacements, Reports

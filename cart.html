@@ -234,6 +234,7 @@
   </div>
 </div>
 
+<script src="assets/js/db-config.js"></script>
 <script src="assets/js/store.js"></script>
 <script src="assets/js/payment-config.js"></script>
 <script src="assets/js/paymongo.js"></script>
@@ -241,7 +242,7 @@
 <script src="assets/js/art.js"></script>
 <script src="assets/js/site.js"></script>
 <script>
-(function(){
+VH.ready.then(function(){
   const {Cart, Catalog, Orders, Auth, Pay, RULES, PROMOS, TIME_SLOTS, PICKUP_SLOTS, PAY_LABEL, peso, esc, fmtLongDate} = VH;
   const online = Pay.enabled(); // PayMongo set up: GCash/Maya are paid on PayMongo instead of store QR + screenshot
   const $ = id => document.getElementById(id);
@@ -562,7 +563,7 @@
     if(ref && /^VH-\d+$/.test(ref)) returned(ref).then(()=>Pay.sweep());
     else Pay.sweep();
   }
-})();
+});
 </script>
 </body>
 </html>

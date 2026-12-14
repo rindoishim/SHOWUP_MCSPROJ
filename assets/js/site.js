@@ -4,8 +4,7 @@
   const { Auth, Cart, Catalog, CAT_COLORS, RULES, esc, peso } = VH;
   const page = document.body.dataset.page || '';
   /* Staff accounts can browse the storefront but not shop: the cart and customer account pages send them to the staff portal */
-  const staff = Auth.isStaff(Auth.current());
-  if (staff && (page === 'cart' || page === 'account')) { location.replace('admin/index.html'); }
+  let staff = false; // set once the accounts are loaded (VH.ready, below)
 
   /* one line-icon family: round caps, stroke width set in CSS from the text weight (--stroke) */
   const ICON = {
@@ -220,9 +219,18 @@
   }
 
   document.documentElement.classList.add('js');
-  if (!document.body.hasAttribute('data-nonav')) renderNav();
-  if (!document.body.hasAttribute('data-nofooter')) renderFooter();
-  document.addEventListener('DOMContentLoaded', reveal);
+  /* The nav needs the signed-in account, which comes from the database: draw it once the data is loaded */
+  VH.ready.then(() => {
+    staff = Auth.isStaff(Auth.current());
+    if (staff && (page === 'cart' || page === 'account')) { location.replace('admin/index.html'); return; }
+    if (!document.body.hasAttribute('data-nonav')) renderNav();
+    if (!document.body.hasAttribute('data-nofooter')) renderFooter();
+  });
+  /* a save that didn't reach the database */
+  document.addEventListener('vh:dberror', e => toast('Couldn\'t save to the database: ' + e.detail.message, 'danger'));
+  // pages draw their content after the data loads, so look for .reveal blocks after that
+  const domReady = new Promise(r => document.readyState !== 'loading' ? r() : document.addEventListener('DOMContentLoaded', r));
+  Promise.all([VH.ready, domReady]).then(() => setTimeout(reveal, 0));
 
   window.UI = { toast, openModal, closeModal, productCard, addToCart, popAdded, busy, flash, stars, tint, syncBadge, ICONS, tileOf, photoOf, fadeRow, setTheme, ICON };
 })();
