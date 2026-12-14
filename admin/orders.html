@@ -286,9 +286,12 @@ VH.ready.then(function(){
 
   function refresh(){ stats(); renderOrders(); renderDeliv(); renderReps(); }
   refresh();
+  Admin.live(function(){ refresh(); if(current && $('om').classList.contains('open') && !document.querySelector('#confirm-dlg.open') && Orders.get(current)) openOrder(current); });
   /* Cancel online orders whose time to pay ran out (releases their reserved stock) */
   if(VH.Pay.enabled()) VH.Pay.sweep().then(n=>{ if(n) refresh(); });
-  const h = location.hash.slice(1); if(['orders','deliveries','reps'].includes(h)) tab(h);
+  /* orders.html#VH-10056 opens that order (the new-order notice links here) */
+  function fromHash(){ const h = decodeURIComponent(location.hash.slice(1)); if(['orders','deliveries','reps'].includes(h)) tab(h); else if(Orders.get(h)){ tab('orders'); openOrder(h); } }
+  fromHash(); window.addEventListener('hashchange', fromHash);
 });
 </script>
 </body>

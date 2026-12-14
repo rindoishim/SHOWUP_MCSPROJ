@@ -375,6 +375,7 @@ VH.ready.then(function(){
 
   function renderAll(){ stats(); catFilter(); renderProducts(); renderCats(); renderRestock(); renderLog(); }
   renderAll();
+  Admin.live(function(){ renderAll(); });
   const h = location.hash.slice(1); if(['products','categories','restock','log'].includes(h)) tab(h);
 });
 </script>

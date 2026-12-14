@@ -216,6 +216,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--ink)}
 /* ── TOAST ── */
 .toast-wrap{position:fixed;bottom:20px;right:20px;z-index:999;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
 .toast{background:var(--fill);color:var(--on-fill);padding:11px 16px;border-radius:var(--r-md);font-size:14px;font-weight:500;box-shadow:var(--shadow-float);max-width:360px;animation:toastIn .4s var(--ease-out)}
+.live-note{display:flex;flex-direction:column;gap:2px;pointer-events:auto;text-decoration:none;cursor:pointer}.live-note span{font-size:13px;font-weight:400;opacity:.9}
 .toast.success{background:var(--success);color:#fff}.toast.danger{background:var(--danger);color:#fff}.toast.warn{background:var(--warn);color:#fff}
 @keyframes toastIn{from{opacity:0;transform:translateY(12px) scale(.96);filter:blur(4px)}}
 

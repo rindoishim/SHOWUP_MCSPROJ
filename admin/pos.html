@@ -469,6 +469,7 @@ VH.ready.then(function(){
     Admin.topChips(`<span class="chip">${todayTx.length} sales today</span><span class="chip">${pesoShort(todayTx.reduce((a,t)=>a+t.total,0))}</span>`);
   }
   todayChips(); renderPills(); renderTiles(); renderCart(); heldCount();
+  Admin.live(function(){ todayChips(); renderTiles(); renderTx(); });
   $('q').focus();
 });
 </script>

@@ -161,13 +161,71 @@
     catch (e) { return def; }
   }
   function write(key, val) {
-    if (ONLINE && TABLES[key]) { MEM[key] = JSON.stringify(val); sync(key, val); return true; }
+    if (ONLINE && TABLES[key]) { writes++; MEM[key] = JSON.stringify(val); sync(key, val); return true; }
     try { localStorage.setItem(key, JSON.stringify(val)); return true; }
     catch (e) { console.warn('Storage full or blocked', e); return false; }
   }
+  /* ---------- live updates ----------
+     Staff pages call VH.watch(): every few seconds it asks the database whether orders, POS sales,
+     replacement requests or products changed on another device. It first fetches a light copy
+     (no photos); only if something differs does it download that table again. Pages then redraw
+     on the 'vh:remote' event, which says which tables changed and which orders are new. */
+  const LIGHT_SKIP = { orders: ['proof'], products: ['img'] };
+  const sameVal = (a, b) => {
+    if (JSON.stringify(a) === JSON.stringify(b)) return true;
+    if (a == null || b == null) return a == b;
+    if (typeof a === 'string' && typeof b === 'string' && /^\d{4}-\d\d-\d\dT/.test(a) && /^\d{4}-\d\d-\d\dT/.test(b)) return Date.parse(a) === Date.parse(b);
+    if (typeof a === 'object' && typeof b === 'object') { const ka = Object.keys(a), kb = Object.keys(b); return ka.length === kb.length && ka.every(k => sameVal(a[k], b[k])); }
+    return Number(a) === Number(b) && a !== '' && b !== '';
+  };
+  let writes = 0;
+  async function refreshTable(key) {
+    const T = TABLES[key]; const skip = LIGHT_SKIP[T.table] || [];
+    const light = T.cols.map(c => c[1]).filter(c => !skip.includes(c));
+    if (!T.noExtra) light.push('extra');
+    const tail = '&order=' + T.order + (T.limit ? '&limit=' + T.limit : '');
+    const before = writes;
+    const rows = await api(T.table + '?select=' + light.join(',') + tail);
+    const local = new Map(JSON.parse(MEM[key] || '[]').map(o => [String(o[T.pk]), toRow(T, o)]));
+    const changed = rows.length !== local.size || rows.some(r => { const l = local.get(String(r[T.cols.find(c => c[0] === T.pk)[1]])); return !l || light.some(c => !sameVal(r[c], l[c])); });
+    if (!changed) return null;
+    const full = skip.length ? await api(T.table + '?select=' + T.cols.map(c => c[1]).concat(T.noExtra ? [] : ['extra']).join(',') + tail) : rows;
+    if (writes !== before || pending > 0) return null; // a save of ours is on its way: check again next round
+    const list = full.map(r => fromRow(T, r));
+    const added = list.filter(o => !local.has(String(o[T.pk]))).map(o => o[T.pk]);
+    keepLocal(key, list);
+    return added;
+  }
+  let watching = null;
+  function watch(keys, every) {
+    if (!ONLINE || watching) return;
+    keys = keys || [K.orders, K.reps, K.tx, K.products];
+    let busy = false;
+    const tick = async () => {
+      if (busy || pending > 0 || document.hidden) return;
+      busy = true;
+      try {
+        const changed = [], added = {};
+        for (const key of keys) {
+          const a = await refreshTable(key);
+          if (a) { changed.push(key); added[key] = a; }
+        }
+        if (changed.includes(K.products)) { // stock moved somewhere: bring the stock history up to date too
+          const T = TABLES[K.stocklog];
+          const rows = await api(T.table + '?select=' + T.cols.map(c => c[1]).join(',') + '&order=' + T.order + '&limit=' + T.limit);
+          if (pending === 0) keepLocal(K.stocklog, rows.map(r => fromRow(T, r)));
+        }
+        if (changed.length) document.dispatchEvent(new CustomEvent('vh:remote', { detail: { changed, added } }));
+      } catch (e) { console.warn('Live update check failed:', e.message); }
+      busy = false;
+    };
+    watching = setInterval(tick, every || 6000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+  }
+
   /* Change the in-memory copy without sending it (the server already did the change) */
   function keepLocal(key, list) {
-    const T = TABLES[key]; MEM[key] = JSON.stringify(list);
+    const T = TABLES[key]; writes++; MEM[key] = JSON.stringify(list);
     SNAP[key] = new Map(list.map(o => [keyOf(T, o), JSON.stringify(o)]));
   }
 
@@ -936,7 +994,7 @@
   global.addEventListener('beforeunload', e => { if (pending > 0) { e.preventDefault(); e.returnValue = ''; } });
 
   global.VH = {
-    ready, online: ONLINE, pendingSaves: () => pending, flush: () => queue,
+    ready, online: ONLINE, pendingSaves: () => pending, flush: () => queue, watch,
     K, RULES, PROMOS, ROLES, ACCESS, CAT_COLORS, ORDER_FLOW, ORDER_LABEL, PAY_LABEL, TIME_SLOTS, PICKUP_SLOTS, statusLabel,
     read, write, seed, peso, pesoShort, esc, fmtDate, fmtDateTime, fmtLongDate, daysAgo, downloadCSV,
     Catalog, Auth, Cart, Orders, Sales, Replacements, Reports

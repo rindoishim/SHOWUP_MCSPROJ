@@ -79,7 +79,7 @@
       if (!allowed.includes(m.key)) return;
       if (pendingSec) { nav += `<div class="sb-sec">${pendingSec}</div>`; pendingSec = null; }
       const b = m.badge ? m.badge() : 0;
-      nav += `<a class="sb-item${m.key === moduleKey ? ' on' : ''}" href="${m.href}"><span class="ni">${m.icon}</span>${m.label}${b ? `<span class="sb-badge">${b}</span>` : ''}</a>`;
+      nav += `<a class="sb-item${m.key === moduleKey ? ' on' : ''}" href="${m.href}" data-mod="${m.key}"><span class="ni">${m.icon}</span>${m.label}${b ? `<span class="sb-badge">${b}</span>` : ''}</a>`;
     });
     const sb = document.createElement('nav'); sb.id = 'sidebar';
     sb.innerHTML = `<a class="sb-logo" href="index.html"><div class="sb-mark" aria-hidden="true">V</div><div><div class="sb-name">Vreymar</div><div class="sb-sub">Staff portal</div></div></a>
@@ -125,6 +125,39 @@
   /* each category sits on the colour of its material (same map as the storefront) */
   const TILES = { 1: 'steel', 2: 'pvc', 3: 'copper', 4: 'safety', 5: 'pvc', 6: 'moss', 7: 'safety', 8: 'lumber', 9: 'concrete', 10: 'clay', 11: 'steel', 12: 'lumber', 13: 'safety', 14: 'safety' };
   const tileOf = id => TILES[id] || 'concrete';
+  /* Live updates: the page redraws when another device changes orders, sales or stock.
+     A new online order pops up a notice for staff who handle orders. */
+  function live(redraw) {
+    const user = Auth.current(); if (!user || !VH.online) return;
+    VH.watch();
+    const baseTitle = document.title; let unseen = 0;
+    document.addEventListener('vh:remote', e => {
+      const { changed, added } = e.detail;
+      // sidebar counts
+      MODULES.forEach(m => {
+        const a = m.badge && document.querySelector(`#sidebar [data-mod="${m.key}"]`); if (!a) return;
+        const n = m.badge(); let el = a.querySelector('.sb-badge');
+        if (n && !el) { el = document.createElement('span'); el.className = 'sb-badge'; a.appendChild(el); }
+        if (el) { if (n) el.textContent = n; else el.remove(); }
+      });
+      const fresh = (added[VH.K.orders] || []).map(ref => Orders.get(ref)).filter(Boolean);
+      if (fresh.length && Auth.can(user, 'orders')) {
+        fresh.forEach(o => notice(o));
+        if (document.hidden || !document.hasFocus()) { unseen += fresh.length; document.title = '(' + unseen + ') New order · ' + baseTitle; }
+      }
+      const reps = (added[VH.K.reps] || []).length;
+      if (reps && Auth.can(user, 'orders')) toast(reps === 1 ? 'New replacement request' : reps + ' new replacement requests');
+      if (typeof redraw === 'function') redraw(changed, added);
+    });
+    window.addEventListener('focus', () => { unseen = 0; document.title = baseTitle; });
+  }
+  function notice(o) {
+    let w = document.querySelector('.toast-wrap');
+    if (!w) { w = document.createElement('div'); w.className = 'toast-wrap'; w.setAttribute('aria-live', 'polite'); document.body.appendChild(w); }
+    const t = document.createElement('a'); t.className = 'toast success live-note'; t.href = 'orders.html#' + encodeURIComponent(o.ref);
+    t.innerHTML = `<b>New order ${esc(o.ref)}</b><span>${esc(o.customer)} · ${VH.peso(o.total)} · ${o.method === 'pickup' ? 'Pickup' : 'Delivery'}</span>`;
+    w.appendChild(t); setTimeout(() => t.remove(), 9000);
+  }
   document.addEventListener('vh:dberror', e => toast('Couldn\'t save to the database: ' + e.detail.message, 'danger'));
-  window.Admin = { init, toast, openModal, closeModal, confirm: confirmDlg, topChips, setTheme, fadeRow, tileOf };
+  window.Admin = { init, live, toast, openModal, closeModal, confirm: confirmDlg, topChips, setTheme, fadeRow, tileOf };
 })();

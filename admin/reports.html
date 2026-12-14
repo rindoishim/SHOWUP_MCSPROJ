@@ -201,6 +201,7 @@ VH.ready.then(function(){
   }
 
   render();
+  Admin.live(function(changed){ if(changed.some(k=>k!==VH.K.reps)) render(); });
 });
 </script>
 </body>

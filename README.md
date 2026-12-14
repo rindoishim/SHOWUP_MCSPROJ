@@ -63,6 +63,7 @@ The password hash column can't be read or written through the API at all.
 2. Pages read from that loaded copy.
 3. Every save sends only the rows and fields that changed, in order. If a save fails, a red message appears.
 4. The login session, the cart and held POS sales stay on the device.
+5. Staff pages (Dashboard, Orders, POS, Products & stock, Reports) check the database every 6 seconds while the tab is open (`VH.watch`). When another device changes an order, sale or stock, the page redraws by itself, and a new online order pops up a notice that opens it.
 
 ### Set up (once)
 1. Create a free project at supabase.com. Choose the region Southeast Asia (Singapore).
