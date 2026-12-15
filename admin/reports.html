@@ -143,14 +143,14 @@ VH.ready.then(function(){
     // restock
     const low = Catalog.products().filter(p=>p.stock<=p.threshold).sort((a,b)=>a.stock/Math.max(1,a.threshold)-b.stock/Math.max(1,b.threshold));
     const sugg = p => Math.max(p.threshold*2 - p.stock, Math.ceil((sold[p.id]||0)/days*14) - p.stock, 1);
-    $('restock').innerHTML = low.length ? low.map(p=>`<tr><td><code>${esc(p.sku)}</code></td><td><b>${esc(p.name)}</b></td><td class="muted">${esc(Catalog.category(p.catId).name)}</td><td><span class="badge ${p.stock===0?'b-red':'b-yellow'}">${p.stock} ${esc(p.unit)}</span></td><td>${p.threshold}</td><td>${sold[p.id]||0}</td><td><b>${sugg(p)}</b></td><td class="r">${peso(sugg(p)*p.cost)}</td></tr>`).join('')+
+    $('restock').innerHTML = low.length ? low.map(p=>`<tr><td><code>${esc(p.sku)}</code></td><td><b>${esc(p.name)}</b></td><td class="muted">${esc(Catalog.category(p.catId).name)}</td><td><span class="badge ${p.stock===0?'b-red':'b-yellow'}">${p.stock} ${esc(VH.unitFor(p.stock, p.unit))}</span></td><td>${p.threshold}</td><td>${sold[p.id]||0}</td><td><b>${sugg(p)}</b></td><td class="r">${peso(sugg(p)*p.cost)}</td></tr>`).join('')+
       `<tr><td colspan="7" class="r"><b>Total estimated purchase cost</b></td><td class="r"><b>${peso(low.reduce((a,p)=>a+sugg(p)*p.cost,0))}</b></td></tr>` : '<tr><td colspan="8" class="empty">Nothing to reorder.</td></tr>';
     $('csv-stock').onclick = ()=>downloadCSV('vreymar-restock-'+new Date().toISOString().slice(0,10)+'.csv',[['SKU','Product','On hand','Reorder level','Sold in period','Suggested order','Unit cost','Est. cost'],...low.map(p=>[p.sku,p.name,p.stock,p.threshold,sold[p.id]||0,sugg(p),p.cost,(sugg(p)*p.cost).toFixed(2)])]);
 
     $('recent').innerHTML = sales.slice(0,8).map(s=>`<tr><td><code>${esc(s.ref)}</code></td><td class="muted" style="white-space:nowrap">${fmtDateTime(s.at)}</td><td>${s.channel}</td><td>${esc(s.customer)}</td><td>${(n=>n+(n===1?' unit':' units'))(s.items.reduce((a,i)=>a+i.qty,0))}</td><td>${PAY_LABEL[s.pay]||esc(s.pay)}</td><td class="r"><b>${peso(s.total)}</b></td></tr>`).join('') || '<tr><td colspan="7" class="empty">No sales in this period.</td></tr>';
     const slow = Catalog.products().filter(p=>!sold[p.id] && p.stock>0).sort((a,b)=>b.cost*b.stock-a.cost*a.stock);
     $('slow').innerHTML = slow.length ? `<div class="muted" style="font-size:12.5px;margin-bottom:10px">${slow.length} products with stock on hand worth ${peso(slow.reduce((a,p)=>a+p.cost*p.stock,0))} at cost had no sales. Consider promotions or lower reorder levels.</div>`+
-      slow.slice(0,12).map(p=>`<span class="badge b-gray" style="margin:0 6px 6px 0;text-transform:none;font-size:12px">${esc(p.name)} · ${p.stock} ${esc(p.unit)}</span>`).join('') : '<div class="empty">Every stocked product sold at least once. </div>';
+      slow.slice(0,12).map(p=>`<span class="badge b-gray" style="margin:0 6px 6px 0;text-transform:none;font-size:12px">${esc(p.name)} · ${p.stock} ${esc(VH.unitFor(p.stock, p.unit))}</span>`).join('') : '<div class="empty">Every stocked product sold at least once. </div>';
 
     printSheet({ days, from, sales, rev, net, units, cogs, pts, pm, cm, pay, chn, low, sugg, sold, slow });
     $('csv').onclick = ()=>{ downloadCSV('vreymar-sales-'+new Date().toISOString().slice(0,10)+'.csv',[['Ref','Date','Channel','Customer','Items','Net','Total','Payment'],...sales.map(s=>[s.ref,fmtDateTime(s.at),s.channel,s.customer,s.items.map(i=>i.qty+'x '+i.name).join('; '),s.subtotal.toFixed(2),s.total.toFixed(2),PAY_LABEL[s.pay]||s.pay])]); Admin.toast('Exported '+sales.length+' sales.','success'); };
@@ -194,10 +194,10 @@ VH.ready.then(function(){
         ...(d.sales.length ? [{ tot:true, cells:['Total','','','', d.units, '', peso(d.rev)] }] : [])], { num:[6] })}
       <h3>Restocking: items at or below reorder level</h3>
       ${table(['SKU','Product','Category','On hand','Reorder level','Sold in period','Suggested order','Unit cost','Est. cost'],
-        [...d.low.map(p=>[esc(p.sku), esc(p.name), esc(Catalog.category(p.catId).name), p.stock+' '+esc(p.unit), p.threshold, d.sold[p.id]||0, d.sugg(p), peso(p.cost), peso(d.sugg(p)*p.cost)]),
+        [...d.low.map(p=>[esc(p.sku), esc(p.name), esc(Catalog.category(p.catId).name), esc(VH.qtyUnit(p.stock, p.unit)), p.threshold, d.sold[p.id]||0, d.sugg(p), peso(p.cost), peso(d.sugg(p)*p.cost)]),
          ...(d.low.length ? [{ tot:true, cells:['Total','','','','','','','', peso(restockTot)] }] : [])], { num:[7,8], left:[1] })}
       <h3>Slow movers: no sales in this period</h3>
-      ${table(['SKU','Product','Category','On hand','Unit cost','Stock value at cost'], d.slow.map(p=>[esc(p.sku), esc(p.name), esc(Catalog.category(p.catId).name), p.stock+' '+esc(p.unit), peso(p.cost), peso(p.cost*p.stock)]), { num:[4,5], left:[1] })}
+      ${table(['SKU','Product','Category','On hand','Unit cost','Stock value at cost'], d.slow.map(p=>[esc(p.sku), esc(p.name), esc(Catalog.category(p.catId).name), esc(VH.qtyUnit(p.stock, p.unit)), peso(p.cost), peso(p.cost*p.stock)]), { num:[4,5], left:[1] })}
       <p class="ps-foot">Online orders are counted on the date they were paid (cash collected on delivery or pickup, GCash/Maya confirmed by staff, or paid through PayMongo); unpaid and cancelled orders are left out. Gross profit uses each product's current cost price. Money is in Philippine pesos (₱).</p>`;
   }
 

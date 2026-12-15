@@ -30,9 +30,49 @@
     ['about', 'about.html', 'About us']
   ];
 
+  /* The nav bar is drawn at once, so every page opens with its header. Its account part (the cart, Sign in or the
+     account menu) needs the signed-in account from the database, so it is added once the data has loaded; until then
+     the right-hand controls hold their place unseen (.nav-wait), so they appear together and nothing shifts. */
+  /* the product list has its own search box (.page-search) and searches in place, so only it fills in ?q */
+  const ownSearch = !!document.querySelector('.page-search');
+  const q0 = ownSearch ? (new URLSearchParams(location.search).get('q') || '') : '';
+  const searchForm = cls => `<form class="${cls}" action="products.html" role="search">
+        ${ICON.search}<input type="search" name="q" placeholder="Search products…" aria-label="Search products" value="${esc(q0)}"/>
+      </form>`;
+  const navLink = (cls, [k, href, label]) => `<a class="${cls}${page === k ? ' active' : ''}" href="${href}"${page === k ? ' aria-current="page"' : ''}>${label}</a>`;
   function renderNav() {
+    const nav = document.createElement('nav');
+    nav.className = 'nav nav-wait';
+    nav.setAttribute('aria-label', 'Main');
+    nav.innerHTML = `
+      <a class="nav-logo" href="home.html" aria-label="Vreymar Hardware home">
+        <div class="nav-logo-mark" aria-hidden="true">V</div>
+        <div class="nav-logo-text">Vreymar<small>Hardware</small></div>
+      </a>
+      <div class="nav-links">${LINKS.map(l => navLink('nav-link', l)).join('')}</div>
+      ${searchForm('nav-search')}
+      ${ownSearch ? '' : `<a class="nav-icon-btn nav-find" href="products.html#search" aria-label="Search products">${ICON.search}</a>`}
+      ${themeBtn()}
+      <button class="nav-burger" id="nav-burger" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav-drawer">${ICON.menu}</button>`;
+    document.body.prepend(nav);
+
+    /* the phone menu opens with the product search (the product list has its own box), then the pages */
+    const drawer = document.createElement('div');
+    drawer.className = 'nav-drawer'; drawer.id = 'nav-drawer';
+    drawer.innerHTML = (ownSearch ? '' : searchForm('drawer-search')) + LINKS.map(l => navLink('', l)).join('');
+    nav.after(drawer);
+
+    const burger = document.getElementById('nav-burger');
+    const setDrawer = open => { drawer.classList.toggle('open', open); burger.setAttribute('aria-expanded', open); };
+    burger.onclick = () => setDrawer(!drawer.classList.contains('open'));
+    /* Escape or a tap outside closes it, like the account menu */
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && drawer.classList.contains('open')) { setDrawer(false); burger.focus(); } });
+    document.addEventListener('click', e => { if (drawer.classList.contains('open') && !e.target.closest('#nav-drawer,#nav-burger')) setDrawer(false); });
+  }
+
+  function renderAccount() {
+    const nav = document.querySelector('.nav'); if (!nav) return;
     const user = Auth.current();
-    const links = LINKS.map(([k, href, label]) => `<a class="nav-link${page === k ? ' active' : ''}" href="${href}">${label}</a>`).join('');
     const userHtml = user ? `
       <div class="nav-user" id="nav-user" tabindex="0" role="button" aria-haspopup="true" aria-expanded="false" aria-label="Account menu">
         <div class="avatar">${esc(Auth.initials(user))}</div>
@@ -45,32 +85,11 @@
           <button class="danger" id="nav-logout">Sign out</button>
         </div>
       </div>` : `<a class="btn-signin" href="login.html">Sign in</a>`;
-
-    const nav = document.createElement('nav');
-    nav.className = 'nav';
-    nav.innerHTML = `
-      <a class="nav-logo" href="home.html" aria-label="Vreymar Hardware home">
-        <div class="nav-logo-mark" aria-hidden="true">V</div>
-        <div class="nav-logo-text">Vreymar<small>Hardware</small></div>
-      </a>
-      <div class="nav-links">${links}</div>
-      <form class="nav-search" action="products.html" role="search">
-        ${ICON.search}<input type="search" name="q" placeholder="Search products…" aria-label="Search products" value="${esc(new URLSearchParams(location.search).get('q') || '')}"/>
-      </form>
-      ${themeBtn()}
-      ${staff ? '' : `<a class="nav-icon-btn" href="cart.html" aria-label="Cart">${ICON.cart}<span class="cart-count" id="cart-badge">0</span></a>`}
-      ${userHtml}
-      <button class="nav-burger" id="nav-burger" aria-label="Menu" aria-expanded="false" aria-controls="nav-drawer">${ICON.menu}</button>`;
-    document.body.prepend(nav);
-
-    const drawer = document.createElement('div');
-    drawer.className = 'nav-drawer'; drawer.id = 'nav-drawer';
-    drawer.innerHTML = LINKS.map(([k, href, label]) => `<a class="${page === k ? 'active' : ''}" href="${href}">${label}</a>`).join('') +
-      (user ? `${staff ? '<a href="admin/index.html">Staff portal</a>' : '<a href="account.html">My account</a>'}<a href="#" id="drawer-logout" style="color:var(--danger)">Sign out</a>` : '<a href="login.html">Sign in</a>');
-    nav.after(drawer);
-
-    const burger = document.getElementById('nav-burger');
-    burger.onclick = () => burger.setAttribute('aria-expanded', drawer.classList.toggle('open'));
+    document.getElementById('nav-burger').insertAdjacentHTML('beforebegin',
+      (staff ? '' : `<a class="nav-icon-btn" href="cart.html" aria-label="Cart">${ICON.cart}<span class="cart-count" id="cart-badge" hidden>0</span></a>`) + userHtml);
+    document.getElementById('nav-drawer').insertAdjacentHTML('beforeend', user
+      ? `${staff ? '<a href="admin/index.html">Staff portal</a>' : '<a href="account.html">My account</a>'}<a href="#" id="drawer-logout" style="color:var(--danger)">Sign out</a>`
+      : '<a href="login.html">Sign in</a>');
     const nu = document.getElementById('nav-user');
     if (nu) {
       const um = document.getElementById('user-menu');
@@ -91,6 +110,7 @@
       bar.innerHTML = `<span><b>Staff view.</b> You're signed in as ${esc(VH.ROLES[user.role])}, so shopping is turned off. Use a personal customer account to buy.</span><a href="admin/index.html">Back to staff portal</a>`;
       document.body.appendChild(bar);
     }
+    nav.classList.remove('nav-wait');
   }
 
   function syncBadge(bump) {
@@ -105,6 +125,8 @@
 
   function renderFooter() {
     const S = RULES.STORE;
+    /* phone numbers and the email are links, so a phone can call or write straight away */
+    const tel = n => `<a href="tel:${esc(String(n).replace(/[^\d+]/g, ''))}">${esc(n)}</a>`;
     const f = document.createElement('footer');
     f.className = 'footer';
     f.innerHTML = `
@@ -127,8 +149,8 @@
             <li><a href="about.html#terms">Terms & Conditions</a></li></ul></div>
           <div><h4>Visit us</h4><div class="f-contact">
             <div>${esc(S.address)}</div>
-            <div><strong>${esc(S.phone)}</strong> · ${esc(S.mobile)}</div>
-            <div>${esc(S.email)}</div>
+            <div><strong>${tel(S.phone)}</strong> · ${tel(S.mobile)}</div>
+            <div><a href="mailto:${esc(S.email)}">${esc(S.email)}</a></div>
             <div>${esc(S.hours)}</div></div></div>
         </div>
         <div class="f-name" aria-hidden="true">Vreymar<span>.</span></div>
@@ -160,7 +182,7 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = [...document.querySelectorAll('.modal-overlay.open')].pop(); if (m && !m.dataset.static) closeModal(m.id); } });
 
   /* product visuals: specimen tiles take the colour of the material */
-  const TILES = { 1: 'steel', 2: 'pvc', 3: 'copper', 4: 'safety', 5: 'pvc', 6: 'moss', 7: 'safety', 8: 'lumber', 9: 'concrete', 10: 'clay', 11: 'steel', 12: 'lumber', 13: 'safety', 14: 'safety' };
+  const TILES = { 1: 'steel', 2: 'pvc', 3: 'copper', 4: 'safety', 5: 'pvc', 6: 'moss', 7: 'safety', 8: 'lumber', 9: 'concrete', 10: 'clay', 11: 'steel', 12: 'lumber', 13: 'safety' };
   const tileOf = catId => TILES[catId] || 'concrete';
   /* photo slots: set p.img in the catalog, or map a SKU in assets/js/photos.js */
   const photoOf = p => { const v = p.img || (window.VH_PHOTOS && (VH_PHOTOS[p.sku] || VH_PHOTOS['cat-' + p.catId])) || ''; return Array.isArray(v) ? v[0] || '' : v; };
@@ -176,9 +198,9 @@
     const st = Catalog.stockStatus(p);
     const inCart = Cart.items().some(c => c.id === p.id);
     const ph = photoOf(p); const img = ph ? `<img src="${esc(ph)}" alt="" loading="lazy" onerror="this.remove()"/>` : '';
-    const stock = st.key === 'out' ? 'Out of stock' : st.key === 'low' ? 'Only ' + p.stock + ' ' + esc(p.unit) + ' left' : '';
+    const stock = st.key === 'out' ? 'Out of stock' : st.key === 'low' ? 'Only ' + esc(VH.qtyUnit(p.stock, p.unit)) + ' left' : '';
     return `<article class="p-card${st.key === 'out' ? ' is-out' : ''}" data-id="${p.id}" tabindex="0">
-      <div class="p-img" data-tile="${tileOf(p.homeCatId || p.catId)}">${img}${window.Art ? Art.cat(p.homeCatId || p.catId) : ''}</div>
+      <div class="p-img" data-tile="${tileOf(p.catId)}">${img}${window.Art ? Art.cat(p.catId) : ''}</div>
       <div class="p-body">
         <div class="p-cat">${esc(cat.name)}</div>
         <div class="p-name">${esc(p.name)}</div>
@@ -194,7 +216,7 @@
   function addToCart(id, qty) {
     const r = Cart.add(id, qty || 1);
     if (!r.ok) return toast(r.msg, 'danger'), r;
-    toast(r.capped ? `Only ${r.product.stock} ${r.product.unit} available. Cart updated.` : `${r.product.name} added to cart`, r.capped ? 'warn' : 'success');
+    toast(r.capped ? `Only ${VH.qtyUnit(r.product.stock, r.product.unit)} available. Cart updated.` : `${r.product.name} added to cart`, r.capped ? 'warn' : 'success');
     return r;
   }
   /* re-render-safe pop on the button that was pressed */
@@ -227,11 +249,12 @@
   }
 
   document.documentElement.classList.add('js');
-  /* The nav needs the signed-in account, which comes from the database: draw it once the data is loaded */
+  /* the nav bar now; its account part (renderAccount) once the data is loaded */
+  if (!document.body.hasAttribute('data-nonav')) renderNav();
   VH.ready.then(() => {
     staff = Auth.isStaff(Auth.current());
     if (staff && (page === 'cart' || page === 'account')) { location.replace('admin/index.html'); return; }
-    if (!document.body.hasAttribute('data-nonav')) renderNav();
+    if (!document.body.hasAttribute('data-nonav')) renderAccount();
     if (!document.body.hasAttribute('data-nofooter')) renderFooter();
   });
   /* a save that didn't reach the database */

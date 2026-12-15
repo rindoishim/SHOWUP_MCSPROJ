@@ -34,6 +34,8 @@
 .shot-main:hover .nav-btn:not([disabled]),.nav-btn:focus-visible{opacity:1}
 .nav-btn[disabled]{display:none}
 .shot-count{position:absolute;right:14px;bottom:14px;height:28px;padding:0 11px;border-radius:var(--r-pill);background:oklch(22% .02 255 / .72);color:#fff;font-size:13px;font-weight:500;display:flex;align-items:center;font-variant-numeric:tabular-nums}
+/* one photo: no "1 / 1" counter and no empty thumbnail strip (their display rules would otherwise beat [hidden]) */
+.shot-count[hidden],.thumbs[hidden]{display:none}
 .shot-src{font-size:12.5px;color:var(--muted);margin-top:8px;text-align:center}
 .shot-src a{color:inherit}
 @media (hover:none){ .nav-btn{display:none} }
@@ -123,6 +125,10 @@
 /* phone: the buy buttons stay pinned at the bottom, like marketplace apps */
 .buy-bar{display:none}
 .not-found{margin-top:calc(var(--nav-h) + 60px);text-align:center;padding-bottom:120px}
+/* nothing shows until the item has loaded: no empty price box, default tile colour or inert buttons that then change */
+.loading{visibility:hidden}
+.qty-ctrl.is-off{opacity:.5}
+.qty-ctrl.is-off>*{cursor:not-allowed}
 @media (max-width:980px){
   .pdp{grid-template-columns:1fr;padding:8px}
   .gallery{position:static}
@@ -142,12 +148,14 @@
   .buy-bar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:150;gap:8px;padding:10px max(12px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));background:var(--raised);border-top:1px solid var(--line);box-shadow:var(--shadow-float)}
   .buy-bar .btn{flex:1;min-height:48px}
   .also{padding-bottom:140px}
+  /* toasts rise above the pinned buy bar instead of covering its buttons */
+  body:has(.buy-bar) .toast-wrap{bottom:calc(80px + env(safe-area-inset-bottom,0px))}
 }
 </style>
 </head>
 <body data-page="products">
 
-<main class="container pdp-top" id="page">
+<main class="container pdp-top loading" id="page">
   <nav class="crumbs" aria-label="Breadcrumb" id="crumbs"></nav>
 
   <section class="pdp" aria-labelledby="p-name">
@@ -174,7 +182,7 @@
         <div class="row"><div class="k">Vouchers</div><div class="v"><div class="vouchers" id="vouchers"></div><small>Tap a code to copy it, then apply it in your cart.</small></div></div>
         <div class="row"><div class="k">Delivery</div><div class="v" id="delivery"></div></div>
         <div class="row"><div class="k">Pickup</div><div class="v" id="pickup"></div></div>
-        <div class="row"><div class="k">Returns</div><div class="v"><div class="ic-line"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><div><b>7-day replacement</b> for damaged or defective items<small>If the replacement is out of stock, you choose: wait for restock or get a refund. <a href="about.html#policy">Read the policy</a></small></div></div></div></div>
+        <div class="row"><div class="k">Returns</div><div class="v"><div class="ic-line"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><div><b>7-day replacement</b> for damaged or defective items<small>If the replacement is out of stock, you choose: wait for restock or take a refund. <a href="about.html#policy">Read the return policy</a></small></div></div></div></div>
         <div class="row"><div class="k">Quantity</div><div class="v">
           <div class="qty-row">
             <div class="qty-ctrl"><button class="qty-btn" type="button" id="q-minus" aria-label="One less">−</button><input class="qty-num" id="qty" type="number" inputmode="numeric" min="1" value="1" aria-label="Quantity"/><button class="qty-btn" type="button" id="q-plus" aria-label="One more">+</button></div>
@@ -202,10 +210,10 @@
     <aside class="panel" aria-labelledby="aisle-t"><h2 id="aisle-t"></h2><div class="side-list" id="aisle-list"></div></aside>
   </div>
 
-  <section class="also" aria-labelledby="also-t"><h2 id="also-t"></h2><div class="prod-grid" id="also"></div></section>
+  <section class="also" id="also-sec" aria-labelledby="also-t" hidden><h2 id="also-t"></h2><div class="prod-grid" id="also"></div></section>
 </main>
 
-<div class="buy-bar" id="buy-bar"><button class="btn btn-outline" type="button" id="add-m">Add to cart</button><button class="btn btn-accent" type="button" id="buy-m">Buy now</button></div>
+<div class="buy-bar loading" id="buy-bar"><button class="btn btn-outline" type="button" id="add-m">Add to cart</button><button class="btn btn-accent" type="button" id="buy-m">Buy now</button></div>
 
 <script src="assets/js/db-config.js"></script>
 <script src="assets/js/store.js"></script>
@@ -214,24 +222,25 @@
 <script src="assets/js/site.js"></script>
 <script>
 VH.ready.then(function(){
-  const { Catalog, Cart, Orders, Reports, RULES, PROMOS, TIME_SLOTS, peso, esc } = VH;
+  const { Catalog, Cart, Orders, Specs, Auth, RULES, PROMOS, TIME_SLOTS, peso, pesoShort, esc } = VH;
   const $ = id => document.getElementById(id);
   const id = +new URLSearchParams(location.search).get('id');
   const p = Catalog.product(id);
+  const show = () => { $('page').classList.remove('loading'); const bb = $('buy-bar'); if (bb) bb.classList.remove('loading'); };
 
   if (!p) {
     $('page').innerHTML = `<div class="not-found"><h1 class="page-title" style="margin-bottom:12px">We couldn't find that item</h1><p class="page-sub" style="margin:0 auto 24px">It may have been removed from the catalog.</p><a class="btn btn-primary" href="products.html">Browse products</a></div>`;
-    $('buy-bar').remove(); return;
+    $('buy-bar').remove(); show(); return;
   }
+  try {
 
   const cat = Catalog.category(p.catId);
   document.title = p.name + ' | Vreymar Hardware';
   const st = Catalog.stockStatus(p);
 
-  /* real numbers from real sales: units sold, and what else was in the same sales */
-  const sales = Reports.sales();
-  const soldOf = {}; sales.forEach(s => s.items.forEach(i => soldOf[i.id] = (soldOf[i.id] || 0) + i.qty));
-  const sold = soldOf[p.id] || 0;
+  /* real numbers from real sales: the store's totals, the same for every visitor (VH.Catalog.sold) */
+  const soldOf = x => Catalog.sold(x.id);
+  const sold = soldOf(p);
   const fmtSold = n => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'k' : String(n);
 
   /* breadcrumb */
@@ -240,7 +249,7 @@ VH.ready.then(function(){
   /* pictures: one or more photos from photos.js (a SKU can map to a list), else the drawn placeholder */
   const raw = (window.VH_PHOTOS && (VH_PHOTOS[p.sku] || VH_PHOTOS['cat-' + p.catId])) || p.img || '';
   const photos = (Array.isArray(raw) ? raw : [raw]).filter(Boolean);
-  const artCat = p.homeCatId || p.catId;
+  const artCat = p.catId;
   const tile = UI.tileOf(artCat);
   const off = p.orig && p.orig > p.price ? Math.round((1 - p.price / p.orig) * 100) : 0;
   const track = $('track'), n = Math.max(1, photos.length);
@@ -254,7 +263,13 @@ VH.ready.then(function(){
     $('sh-count').textContent = (i + 1) + ' / ' + n;
     $('sh-prev').disabled = i === 0; $('sh-next').disabled = i === n - 1;
     $('thumbs').querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', j === i));
-    const tb = $('thumbs').children[i]; if (tb) tb.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    /* keep the current thumbnail in view by scrolling the strip only (scrollIntoView would also scroll the page) */
+    const strip = $('thumbs'), tb = strip.children[i];
+    if (tb && !strip.hidden) {
+      const r = tb.getBoundingClientRect(), s = strip.getBoundingClientRect();
+      if (r.left < s.left) strip.scrollBy({ left: r.left - s.left, behavior: 'smooth' });
+      else if (r.right > s.right) strip.scrollBy({ left: r.right - s.right, behavior: 'smooth' });
+    }
   }
   const go = i => track.scrollTo({ left: Math.max(0, Math.min(n - 1, i)) * track.clientWidth });
   track.addEventListener('scroll', () => { const i = Math.round(track.scrollLeft / track.clientWidth); if (i !== cur) mark(i); }, { passive: true });
@@ -306,51 +321,61 @@ VH.ready.then(function(){
   const e1 = earliest();
   const truck = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6h11v10H2zM13 10h4l4 3v3h-8"/><circle cx="6" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg>';
   const cal = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
-  $('delivery').innerHTML = `<div class="ic-line">${truck}<div><b>${peso(RULES.DELIVERY_FEE)}</b> within Caloocan and nearby<small>Free on orders of ${peso(RULES.FREE_DELIVERY_MIN)} and up</small></div></div>` +
+  /* the store's fee rules are written in whole pesos, as on the home page, cart and terms */
+  $('delivery').innerHTML = `<div class="ic-line">${truck}<div><b>${pesoShort(RULES.DELIVERY_FEE)}</b> within Caloocan and nearby<small>Free on orders of ${pesoShort(RULES.FREE_DELIVERY_MIN)} and up</small></div></div>` +
     (e1 ? `<div class="ic-line">${cal}<div>Get it as early as <b>${e1.date.toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' })}</b>, ${esc(e1.slot)}<small>Pick your date and two-hour window at checkout. Deliveries run Monday to Saturday, 8:00 AM to 4:00 PM.</small></div></div>` : '');
   $('pickup').innerHTML = `<div class="ic-line"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l2-5h14l2 5M3 9h18v11H3zM9 20v-6h6v6"/></svg><div><b>Free</b> at the store<small>${esc(RULES.STORE.address)} · ${esc(RULES.STORE.hours)}</small></div></div>`;
 
   /* quantity, with the stock limit and a live subtotal */
   const qty = $('qty'); qty.max = Math.max(1, p.stock);
+  const out = st.key === 'out';
+  const inStockMsg = () => UI.toast('Only ' + VH.qtyUnit(p.stock, p.unit) + ' in stock.', 'warn');
   function clampQty(){ let v = Math.floor(+qty.value) || 1; v = Math.max(1, Math.min(v, Math.max(1, p.stock))); qty.value = v; return v; }
   function updQty(){
     const v = Math.max(1, Math.min(Math.floor(+qty.value) || 1, Math.max(1, p.stock)));
-    $('avail').textContent = st.key === 'out' ? 'Out of stock' : st.key === 'low' ? 'Only ' + p.stock + ' ' + p.unit + ' left' : p.stock + ' ' + p.unit + ' available';
-    $('avail').className = 'avail' + (st.key === 'out' ? ' stock-out' : st.key === 'low' ? ' stock-low' : '');
+    $('avail').textContent = out ? 'Out of stock' : st.key === 'low' ? 'Only ' + VH.qtyUnit(p.stock, p.unit) + ' left' : VH.qtyUnit(p.stock, p.unit) + ' available';
+    $('avail').className = 'avail' + (out ? ' stock-out' : st.key === 'low' ? ' stock-low' : '');
     $('line-sub').innerHTML = `${peso(p.price)} × ${v} = <b>${peso(p.price * v)}</b> before VAT`;
     const bulk = p.price * v >= RULES.BULK_MIN;
     $('bulk').hidden = !bulk;
-    if (bulk) $('bulk').textContent = `Orders of ${peso(RULES.BULK_MIN)} and up must be booked at least ${RULES.BULK_LEAD_DAYS} days ahead so we can reserve the stock.`;
+    if (bulk) $('bulk').textContent = `Orders of ${pesoShort(RULES.BULK_MIN)} and up must be booked at least ${RULES.BULK_LEAD_DAYS} days ahead so we can reserve the stock.`;
   }
   $('q-minus').onclick = () => { qty.value = Math.max(1, clampQty() - 1); updQty(); };
-  $('q-plus').onclick = () => { const v = clampQty(); if (v >= p.stock) UI.toast('Only ' + p.stock + ' ' + p.unit + ' in stock.', 'warn'); qty.value = Math.min(p.stock, v + 1); updQty(); };
-  qty.oninput = updQty; qty.onchange = () => { clampQty(); updQty(); };
+  $('q-plus').onclick = () => { const v = clampQty(); if (v >= p.stock) inStockMsg(); qty.value = Math.min(p.stock, v + 1); updQty(); };
+  qty.oninput = updQty; qty.onchange = () => { if (Math.floor(+qty.value) > p.stock) inStockMsg(); clampQty(); updQty(); };
+  qty.onkeydown = e => { if (e.key === 'Enter') qty.blur(); };
+  /* an item that is out of stock can't be counted out: the stepper stays at 1 and is switched off */
+  if (out) { qty.value = 1; qty.disabled = $('q-plus').disabled = $('q-minus').disabled = true; qty.closest('.qty-ctrl').classList.add('is-off'); }
   updQty();
 
   /* add to cart / buy now */
-  function inCart(){ const c = Cart.items().find(x => x.id === p.id); $('in-cart').hidden = !c; if (c) $('in-cart').innerHTML = `You have <b>${c.qty} ${esc(p.unit)}</b> in your cart. <a href="cart.html">View cart</a>`; }
-  const out = st.key === 'out';
+  function inCart(){ const c = Cart.items().find(x => x.id === p.id); $('in-cart').hidden = !c; if (c) $('in-cart').innerHTML = `You have <b>${esc(VH.qtyUnit(c.qty, p.unit))}</b> in your cart. <a href="cart.html">View cart</a>`; }
   ['add', 'buy', 'add-m', 'buy-m'].forEach(k => { if (out) { $(k).disabled = true; } });
   if (out) { $('add').textContent = 'Out of stock'; $('add-m').textContent = 'Out of stock'; }
+  /* staff can look but not shop (the staff bar says so); on phones that bar would sit on top of the buy bar */
+  if (Auth.isStaff(Auth.current())) $('buy-bar').remove();
   function addNow(btn, then){
     UI.busy(btn, () => { const r = UI.addToCart(p.id, clampQty()); if (r && r.ok) { inCart(); if (then) then(); } }, 300);
   }
-  $('add').onclick = e => addNow(e.currentTarget);
-  $('add-m').onclick = e => addNow(e.currentTarget);
-  $('buy').onclick = e => addNow(e.currentTarget, () => location.href = 'cart.html');
-  $('buy-m').onclick = e => addNow(e.currentTarget, () => location.href = 'cart.html');
+  const toCart = () => location.href = 'cart.html';
+  /* the phone buy bar's twins are gone for staff (removed above), so only wire the buttons that are there */
+  [['add'], ['add-m'], ['buy', toCart], ['buy-m', toCart]].forEach(([id, then]) => { const b = $(id); if (b) b.onclick = e => addNow(e.currentTarget, then); });
   inCart();
 
   const all = Catalog.products();
 
-  /* specifications */
+  /* specifications, with the item's measurements (sizes, coverage, weight...) right after how it is sold;
+     an item with no measurements recorded simply shows none */
+  const measures = Specs.list(p).map(m => [esc(m.label), esc(m.text)]);
+  /* the measurements' note (where a figure comes from, what to check on the label) follows them */
+  if (measures.length && p.specs && p.specs.note) measures.push(['Measurement note', esc(p.specs.note)]);
   const specs = [
     ['Category', `<a href="products.html?cat=${cat.id}">${esc(cat.name)}</a>`],
-    ...(p.homeCatId && p.homeCatId !== p.catId ? [['Aisle', esc(Catalog.category(p.homeCatId).name)]] : []),
     ['Brand', esc(p.brand || 'Generic')],
     ['SKU', esc(p.sku)],
     ['Sold by', 'Per ' + esc(p.unit)],
-    ['Stock', out ? 'Out of stock' : p.stock + ' ' + esc(p.unit)],
+    ...measures,
+    ['Stock', out ? 'Out of stock' : esc(VH.qtyUnit(p.stock, p.unit))],
     ['Where in store', esc(p.location || '-')],
     ['Ships from', 'Caloocan, Metro Manila']
   ];
@@ -360,29 +385,42 @@ VH.ready.then(function(){
   const descLines = [esc(p.desc || cat.desc || '')].filter(Boolean);
   $('desc').innerHTML = `<p>${descLines.join('</p><p>') || 'No description yet.'}</p>`;
 
-  /* more from the same aisle */
-  const sameAisle = all.filter(x => x.catId === p.catId && x.id !== p.id && x.stock > 0).sort((a, b) => (soldOf[b.id] || 0) - (soldOf[a.id] || 0)).slice(0, 5);
+  /* more from the same aisle, most bought first */
+  const byId = new Map(all.map(x => [x.id, x]));
+  const bySold = (a, b) => soldOf(b) - soldOf(a);
+  const sameAisle = all.filter(x => x.catId === p.catId && x.id !== p.id && x.stock > 0).sort(bySold).slice(0, 5);
+  const inSide = new Set(sameAisle.map(x => x.id));
   $('aisle-t').textContent = 'More from ' + cat.name;
-  $('aisle-list').innerHTML = sameAisle.length ? sameAisle.map(x => { const ph = UI.photoOf(x); return `<a class="side-item" href="product.html?id=${x.id}"><span class="t" data-tile="${UI.tileOf(x.homeCatId || x.catId)}">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy" onerror="this.remove()"/>` : ''}${Art.cat(x.homeCatId || x.catId)}</span><b>${esc(x.name)}</b><span>${peso(x.price)}</span></a>`; }).join('') : '<p class="hint">No other items in this aisle right now.</p>';
+  $('aisle-list').innerHTML = sameAisle.length ? sameAisle.map(x => { const ph = UI.photoOf(x); return `<a class="side-item" href="product.html?id=${x.id}"><span class="t" data-tile="${UI.tileOf(x.catId)}">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy" onerror="this.remove()"/>` : ''}${Art.cat(x.catId)}</span><b>${esc(x.name)}</b><span>${peso(x.price)}</span></a>`; }).join('') : '<p class="hint">No other items in this aisle right now.</p>';
 
-  /* customers also bought: items that appeared in the same sales as this one */
-  const together = {};
-  sales.forEach(s => { if (s.items.some(i => i.id === p.id)) s.items.forEach(i => { if (i.id !== p.id) together[i.id] = (together[i.id] || 0) + 1; }); });
-  /* items already listed under "More from" are left out, so nothing shows twice */
-  let picks = Object.entries(together).sort((a, b) => b[1] - a[1]).map(([i]) => Catalog.product(+i)).filter(x => x && x.stock > 0 && !sameAisle.includes(x));
-  const fromSales = picks.length > 0;
-  if (picks.length < 4) picks = picks.concat(all.filter(x => x.catId !== p.catId && x.stock > 0 && !picks.includes(x)).sort((a, b) => (soldOf[b.id] || 0) - (soldOf[a.id] || 0)));
-  picks = picks.slice(0, 8);
-  /* only call them popular when sales say so */
-  $('also-t').textContent = fromSales ? 'Customers who bought this also bought' : picks.some(x => soldOf[x.id]) ? 'Popular with other customers' : 'You might also need';
-  $('also').innerHTML = picks.map(UI.productCard).join('');
+  /* the bottom row. Each heading only claims what the sales say:
+     "Customers who bought this also bought" lists only items that were really in the same orders,
+     "Popular with other customers" only items with sales, and otherwise "You might also need". */
+  let picks = [];
+  function drawAlso(){ $('also').innerHTML = picks.map(UI.productCard).join(''); }
+  function showAlso(rows){
+    /* items already in "More from" are left out, so nothing shows twice */
+    const co = (rows || []).map(r => byId.get(+r.id)).filter(x => x && x.id !== p.id && x.stock > 0 && !inSide.has(x.id)).slice(0, 8);
+    const others = all.filter(x => x.catId !== p.catId && x.stock > 0);
+    const popular = others.filter(x => soldOf(x) > 0).sort(bySold);
+    let title;
+    if (co.length) { picks = co; title = 'Customers who bought this also bought'; }
+    else if (popular.length >= 4) { picks = popular.slice(0, 8); title = 'Popular with other customers'; }
+    else { picks = popular.concat(others.filter(x => !soldOf(x))).slice(0, 8); title = 'You might also need'; }
+    if (!picks.length) return;
+    $('also-t').textContent = title;
+    drawAlso();
+    $('also-sec').hidden = false;
+  }
+  Catalog.alsoBought(p.id, 12).then(showAlso, () => showAlso([]));
   $('also').addEventListener('click', ev => {
-    const a = ev.target.closest('[data-add]'); if (a) { ev.stopPropagation(); UI.addToCart(+a.dataset.add); $('also').innerHTML = picks.map(UI.productCard).join(''); UI.popAdded(+a.dataset.add); return; }
+    const a = ev.target.closest('[data-add]'); if (a) { ev.stopPropagation(); UI.addToCart(+a.dataset.add); drawAlso(); UI.popAdded(+a.dataset.add); return; }
     const c = ev.target.closest('.p-card'); if (c) location.href = 'product.html?id=' + c.dataset.id;
   });
   $('also').addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.classList.contains('p-card')) location.href = 'product.html?id=' + ev.target.dataset.id; });
 
   document.addEventListener('vh:cart', inCart);
+  } finally { show(); }
 });
 </script>
 </body>

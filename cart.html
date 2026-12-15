@@ -31,6 +31,13 @@
 .ci-total{font-size:18px;font-weight:600;letter-spacing:-.025em;min-width:100px;text-align:right;font-variant-numeric:tabular-nums}
 .ci-rm{width:40px;height:40px;border:0;border-radius:var(--r-pill);background:transparent;cursor:pointer;color:var(--muted);transition:background-color .15s,color .15s}
 .ci-rm:hover{background:var(--danger-tint);color:var(--danger)}
+/* while the catalog loads: still placeholder rows (no shimmer) and hidden figures, so nothing reads ₱0.00 and then jumps */
+.ci-skel .ci-img{background:var(--sunken)}
+.ci-skel .sk{height:12px;width:70%;border-radius:var(--r-xs);background:var(--sunken)}
+.ci-skel .sk+.sk{margin-top:10px;width:40%}
+.ci-skel .sk-q{width:134px;height:44px;border-radius:var(--r-md);background:var(--sunken)}
+.ci-skel .sk-t{width:96px;height:18px;border-radius:var(--r-xs);background:var(--sunken);justify-self:end}
+.layout[data-loading] :is(#s-sub,#s-promo,#s-fee,#s-vat,#s-total,#free-bar){visibility:hidden}
 /* two methods as big choice cards */
 .methods{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .method{text-align:left;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--sunken);padding:18px 20px;cursor:pointer;transition:background-color .2s,border-color .2s,box-shadow .2s;position:relative}
@@ -118,7 +125,8 @@
   .st{padding:8px 6px;font-size:13px}
   .ci{grid-template-columns:64px minmax(0,1fr) 40px;row-gap:10px;padding:10px}
   .ci-img{width:64px;height:64px}.ci-img .art{width:46px;height:46px}
-  .ci .qty-ctrl{grid-column:2;justify-self:start}.ci-total{grid-column:2/4;text-align:left}
+  .ci .qty-ctrl,.ci-skel .sk-q{grid-column:2;justify-self:start}.ci-total{grid-column:2/4;text-align:left}
+  .ci-skel .sk-t{grid-column:2/4;justify-self:start}
   .ci-rm{grid-row:1;grid-column:3}
   .methods{grid-template-columns:1fr}
   .slots{grid-template-columns:1fr 1fr}.pm{grid-template-columns:1fr}
@@ -134,7 +142,7 @@
   <a class="btn btn-outline" href="products.html" id="hdr-shop">Continue shopping</a>
 </div></header>
 
-<div class="container layout">
+<div class="container layout" data-loading>
   <div>
     <div class="steps" aria-label="Checkout progress">
       <div class="st on">Cart</div><div class="st" id="st-2">Delivery or pickup</div><div class="st" id="st-3">Payment</div><div class="st" id="st-4">Confirmation</div>
@@ -161,7 +169,7 @@
   <aside class="card summary" aria-labelledby="sum-t">
     <div class="card-body">
       <h2 class="card-title" id="sum-t" style="font-size:34px;margin-bottom:16px">What you'll pay</h2>
-      <div class="free-bar" id="free-bar"></div>
+      <div class="free-bar" id="free-bar">&nbsp;<div class="track"></div></div>
       <div class="sr"><span>Subtotal (<span id="s-count">0 items</span>)</span><b id="s-sub">₱0.00</b></div>
       <div class="sr" id="s-promo-row" style="display:none"><span>Promo <span id="s-promo-l"></span></span><b class="red" id="s-promo">-₱0.00</b></div>
       <div class="sr"><span id="s-fee-l">Delivery</span><b id="s-fee">₱0.00</b></div>
@@ -184,7 +192,7 @@
           <div class="grid-2">
             <div class="field"><label class="label" for="co-name">Full name</label><input class="input" id="co-name" autocomplete="name"/></div>
             <div class="field"><label class="label" for="co-phone">Mobile number</label><input class="input" id="co-phone" type="tel" placeholder="09XX XXX XXXX" autocomplete="tel"/></div>
-            <div class="field full"><label class="label" for="co-email">Email for your receipt</label><input class="input" id="co-email" type="email" autocomplete="email"/></div>
+            <div class="field full"><label class="label" for="co-email">Email</label><input class="input" id="co-email" type="email" autocomplete="email"/></div>
           </div>
           <div class="grid-2" id="addr-block">
             <div class="field full"><label class="label" for="co-addr">Street address</label><input class="input" id="co-addr" placeholder="House no., street, barangay" autocomplete="street-address"/></div>
@@ -198,7 +206,7 @@
           <div class="alert info" id="bulk-note"></div>
           <div class="cal-head"><button class="cal-nav" id="cal-prev" aria-label="Previous month"><span class="chev" style="transform:rotate(90deg)"></span></button><div class="cal-month" id="cal-month"></div><button class="cal-nav" id="cal-next" aria-label="Next month"><span class="chev" style="transform:rotate(-90deg)"></span></button></div>
           <div class="cal" id="cal"></div>
-          <div class="legend"><span><i style="background:var(--sunken);box-shadow:inset 0 0 0 1px var(--line-2)"></i>Open</span><span><i style="box-shadow:inset 0 0 0 1px var(--line-2)"></i>Fully booked</span><span><i style="background:var(--fill)"></i>Your choice</span><span>Closed Sundays</span></div>
+          <div class="legend"><span><i style="background:var(--sunken);box-shadow:inset 0 0 0 1px var(--line-2)"></i>Open</span><span id="lg-full"><i style="box-shadow:inset 0 0 0 1px var(--line-2)"></i>Fully booked</span><span><i style="background:var(--fill)"></i>Your choice</span><span>Closed Sundays</span></div>
           <div class="slots" id="slots" style="display:none"></div>
           <div class="sched" id="sched"></div>
         </div>
@@ -242,16 +250,43 @@
 <script src="assets/js/art.js"></script>
 <script src="assets/js/site.js"></script>
 <script>
+const cartEmptyHTML = () => `<div class="empty" style="background:var(--paper)"><div class="empty-icon">${Art.cat(9)}</div><div class="empty-title">Your cart is empty</div><p style="margin-bottom:20px;font-size:17px">Browse the catalog, or let Estimate AI build your material list.</p><a class="btn btn-primary" href="products.html">Shop products</a> <a class="btn btn-outline" href="estimate.html">Get an estimate</a></div>`;
+/* Until the catalog loads (VH.ready), draw what the saved cart already tells us: the empty state, or still
+   placeholder rows with the money figures hidden. Nothing shows ₱0.00 or an empty list and then jumps. */
+(function(){
+  const $ = id => document.getElementById(id), n = VH.Cart.items().length, count = VH.Cart.count();
+  const method = sessionStorage.getItem('vh_method') || 'delivery', promo = sessionStorage.getItem('vh_promo') || '';
+  const signedIn = !!(sessionStorage.getItem(VH.K.session) || localStorage.getItem(VH.K.session));
+  $('checkout').disabled = true;
+  $('checkout').textContent = signedIn ? 'Proceed to checkout' : 'Sign in to check out';
+  $('clear-all').style.display = $('hdr-shop').style.display = n ? '' : 'none';
+  $('promo-card').style.display = $('method-card').style.display = n ? '' : 'none';
+  document.querySelectorAll('.method').forEach(b=>b.setAttribute('aria-pressed', b.dataset.method===method));
+  $('s-fee-l').textContent = method==='pickup' ? 'Store pickup' : 'Delivery';
+  if(!n){ $('cart-body').innerHTML = cartEmptyHTML(); $('free-bar').style.display = 'none'; document.querySelector('.layout').removeAttribute('data-loading'); return; }
+  $('cart-body').innerHTML = '<div class="ci ci-skel" aria-hidden="true"><div class="ci-img"></div><div><div class="sk"></div><div class="sk"></div></div><div class="sk-q"></div><div class="sk-t"></div><div></div></div>'.repeat(Math.min(n, 8));
+  $('s-count').textContent = count+' item'+(count!==1?'s':'');
+  $('free-bar').style.display = method==='pickup' ? 'none' : ''; // its placeholder has the real bar's height
+  const p = VH.PROMOS[promo];
+  if(p && p.pct){ $('s-promo-row').style.display = 'flex'; $('s-promo-l').textContent = '('+promo+')'; }
+  if(promo) $('promo').value = promo;
+})();
 VH.ready.then(function(){
   const {Cart, Catalog, Orders, Auth, Pay, RULES, PROMOS, TIME_SLOTS, PICKUP_SLOTS, PAY_LABEL, peso, esc, fmtLongDate} = VH;
   const online = Pay.enabled(); // PayMongo set up: GCash/Maya are paid on PayMongo instead of store QR + screenshot
   const $ = id => document.getElementById(id);
   let promo = sessionStorage.getItem('vh_promo') || '';
+  /* a saved code that no longer applies (NEWCUST20 once the first order is in) is dropped, and the cart says why */
+  if(promo && VH.promoProblem(promo)){ const m=$('promo-msg'); m.textContent=VH.promoProblem(promo); m.style.color='var(--danger)'; promo=''; sessionStorage.removeItem('vh_promo'); $('promo').value=''; }
   let method = sessionStorage.getItem('vh_method') || 'delivery';
   let pay = 'cod', proof = null, selDate = null, selSlot = null, calY, calM;
   const pickup = () => method === 'pickup';
   const totals = () => Cart.totals(promo, method);
 
+  /* FREESHIP shows on the delivery line only when the code is what makes delivery free (not over ₱5,000 or for pickup) */
+  const freeByCode = t => !!(t.promo && t.promo.freeShip && t.lines.length && !pickup() && t.subtotal < RULES.FREE_DELIVERY_MIN);
+  /* stock note under an item; kept in its own box so typing a quantity can update it in place */
+  const warnHTML = l => l.stock<=0 ? '<div class="ci-warn">Now out of stock. Please remove it.</div>' : l.qty>=l.stock ? `<div class="ci-warn" style="color:var(--warn)">That's all we have: ${esc(VH.qtyUnit(l.stock, l.unit))}</div>` : '';
   /* render(false) refreshes counts and totals only; the item rows stay put, so a click on − / + is never lost */
   function render(rows){
     if(rows===false) return renderSummary();
@@ -261,17 +296,28 @@ VH.ready.then(function(){
     $('promo-card').style.display = $('method-card').style.display = t.lines.length?'':'none';
     document.querySelectorAll('.method').forEach(b=>b.setAttribute('aria-pressed', b.dataset.method===method));
     if(!t.lines.length){
-      $('cart-body').innerHTML = `<div class="empty" style="background:var(--paper)"><div class="empty-icon">${Art.cat(9)}</div><div class="empty-title">Your cart is empty</div><p style="margin-bottom:20px;font-size:17px">Browse the catalog, or let Estimate AI build your material list.</p><a class="btn btn-primary" href="products.html">Shop products</a> <a class="btn btn-outline" href="estimate.html">Get an estimate</a></div>`;
+      $('cart-body').innerHTML = cartEmptyHTML();
+      sessionStorage.removeItem('vh_est_note'); // nothing left from that estimate
     } else {
-      $('cart-body').innerHTML = t.lines.map(l=>`<div class="ci">
-          <div class="ci-img" data-tile="${UI.tileOf(l.homeCatId||l.catId)}">${(ph=>ph?`<img src="${esc(ph)}" alt="" loading="lazy" onerror="this.remove()"/>`:'')(UI.photoOf(l))}${Art.cat(l.homeCatId||l.catId)}</div>
+      $('cart-body').innerHTML = t.lines.map(l=>`<div class="ci" data-row="${l.id}">
+          <div class="ci-img" data-tile="${UI.tileOf(l.catId)}">${(ph=>ph?`<img src="${esc(ph)}" alt="" loading="lazy" onerror="this.remove()"/>`:'')(UI.photoOf(l))}${Art.cat(l.catId)}</div>
           <div><div class="ci-name">${esc(l.name)}</div><div class="ci-meta">${esc(l.sku)} · ${peso(l.price)} / ${esc(l.unit)}</div>
-            ${l.stock<=0?'<div class="ci-warn">Now out of stock. Please remove</div>':l.qty>=l.stock?`<div class="ci-warn" style="color:var(--warn)">That's all we have: ${l.stock}</div>`:''}</div>
+            <div data-w="${l.id}">${warnHTML(l)}</div></div>
           <div class="qty-ctrl"><button class="qty-btn" data-q="${l.id}" data-d="-1" aria-label="Decrease">−</button><input class="qty-num" data-set="${l.id}" type="number" min="1" value="${l.qty}" aria-label="Quantity of ${esc(l.name)}"/><button class="qty-btn" data-q="${l.id}" data-d="1" aria-label="Increase">+</button></div>
           <div class="ci-total" data-lt="${l.id}">${peso(l.line)}</div>
           <button class="ci-rm" data-rm="${l.id}" aria-label="Remove ${esc(l.name)}">✕</button>
         </div>`).join('');
     }
+    document.querySelector('.layout').removeAttribute('data-loading');
+    renderSummary();
+  }
+  /* update one line in place (quantity box, line total, stock note) so the focused − / + keeps focus */
+  function renderRow(id, setInput){
+    const l = totals().lines.find(x=>x.id===id), row = $('cart-body').querySelector(`[data-row="${id}"]`);
+    if(!l || !row) return render();
+    if(setInput) row.querySelector('[data-set]').value = l.qty;
+    row.querySelector('[data-lt]').textContent = peso(l.line);
+    row.querySelector('[data-w]').innerHTML = warnHTML(l);
     renderSummary();
   }
   function renderSummary(){
@@ -279,14 +325,16 @@ VH.ready.then(function(){
     const n = t.lines.reduce((a,l)=>a+l.qty,0);
     $('s-count').textContent = n+' item'+(n!==1?'s':'');
     $('s-sub').textContent = peso(t.subtotal);
-    $('s-promo-row').style.display = t.promo?'flex':'none';
+    /* FREESHIP takes nothing off the price: it shows on the delivery line instead of a "-₱0.00" promo row */
+    $('s-promo-row').style.display = t.discount>0?'flex':'none';
     $('s-promo-l').textContent = t.promo?'('+promo+')':'';
     $('s-promo').textContent = '-'+peso(t.discount);
-    $('s-fee-l').textContent = pickup() ? 'Store pickup' : 'Delivery';
+    $('s-fee-l').textContent = pickup() ? 'Store pickup' : freeByCode(t) ? 'Delivery ('+promo+')' : 'Delivery';
     $('s-fee').innerHTML = !t.lines.length ? peso(0) : t.fee===0 ? '<span class="green">Free</span>' : peso(t.fee);
     $('s-vat').textContent = peso(t.vat);
     $('s-total').textContent = peso(t.total);
     $('checkout').disabled = !t.lines.length;
+    $('checkout').textContent = Auth.current() ? 'Proceed to checkout' : 'Sign in to check out';
     const left = RULES.FREE_DELIVERY_MIN - t.subtotal;
     $('free-bar').style.display = t.lines.length && !pickup() ? '' : 'none';
     $('free-bar').innerHTML = left>0 ? `Add <b>${peso(left)}</b> more for free delivery.<div class="track"><div class="fill" style="width:${Math.min(100,t.subtotal/RULES.FREE_DELIVERY_MIN*100)}%"></div></div>` : 'Your order ships free.<div class="track"><div class="fill" style="width:100%"></div></div>';
@@ -302,19 +350,19 @@ VH.ready.then(function(){
     if(q){ const id=+q.dataset.q; const it=Cart.items().find(c=>c.id===id); const p=Catalog.product(id); if(!it) return;
       const inp=$('cart-body').querySelector(`[data-set="${id}"]`); const typed=Math.floor(+inp.value);
       const nv = (typed>0 ? typed : it.qty) + (+q.dataset.d);
-      if(nv>p.stock){ UI.toast('Only '+p.stock+' '+p.unit+' available.','warn'); return; }
-      if(nv<1) return; Cart.set(id,nv); render(); UI.flash($('s-total').parentElement); return; }
-    const rm = e.target.closest('[data-rm]'); if(rm){ const row=rm.closest('.ci'); row.classList.add('row-out'); setTimeout(()=>{ Cart.remove(+rm.dataset.rm); render(); UI.flash($('s-total').parentElement); UI.toast('Item removed.'); }, 200); }
+      if(nv>p.stock){ UI.toast('Only '+VH.qtyUnit(p.stock, p.unit)+' available.','warn'); return; }
+      if(nv<1) return; Cart.set(id,nv); renderRow(id, true); UI.flash($('s-total').parentElement); return; }
+    const rm = e.target.closest('[data-rm]'); if(rm){ const row=rm.closest('.ci'), p=Catalog.product(+rm.dataset.rm); row.classList.add('row-out'); setTimeout(()=>{ Cart.remove(+rm.dataset.rm); render(); UI.flash($('s-total').parentElement); UI.toast((p?p.name:'Item')+' removed from cart'); }, 200); }
   });
   // typing and leaving the box update the line in place (no row rebuild)
   function applyTyped(s, final){
     const id=+s.dataset.set, p=Catalog.product(id), it=Cart.items().find(c=>c.id===id); if(!p||!it) return;
     let v=Math.floor(+s.value);
     if(!(v>0)){ if(final) s.value=it.qty; return; }
-    if(v>p.stock){ v=p.stock; if(final){ UI.toast('Only '+p.stock+' '+p.unit+' available.','warn'); s.value=v; } }
+    if(v>p.stock){ v=p.stock; if(final) UI.toast('Only '+VH.qtyUnit(p.stock, p.unit)+' available.','warn'); }
+    if(final) s.value=v; // show what the cart really holds (2.7 becomes 2, 99 becomes the stock)
     Cart.set(id,v);
-    const lt=$('cart-body').querySelector(`[data-lt="${id}"]`); if(lt) lt.textContent=peso(p.price*v);
-    render(false);
+    renderRow(id, false);
   }
   $('cart-body').addEventListener('input', e=>{ const s=e.target.closest('[data-set]'); if(s) applyTyped(s,false); });
   $('cart-body').addEventListener('change', e=>{ const s=e.target.closest('[data-set]'); if(s){ applyTyped(s,true); UI.flash($('s-total').parentElement); } });
@@ -323,8 +371,9 @@ VH.ready.then(function(){
   $('apply-promo').onclick = ()=>{
     const code = $('promo').value.trim().toUpperCase(); const msg=$('promo-msg');
     if(!code){ promo=''; sessionStorage.removeItem('vh_promo'); msg.textContent=''; render(); return; }
-    if(PROMOS[code]){ promo=code; sessionStorage.setItem('vh_promo',code); msg.textContent=PROMOS[code].label+' applied.'; msg.style.color='var(--success)'; }
-    else { promo=''; sessionStorage.removeItem('vh_promo'); msg.textContent='That code is invalid or expired.'; msg.style.color='var(--danger)'; }
+    const why = VH.promoProblem(code); // unknown code, or NEWCUST20 after a first order
+    if(!why){ promo=code; sessionStorage.setItem('vh_promo',code); msg.textContent=PROMOS[code].label+' applied.'; msg.style.color='var(--success)'; }
+    else { promo=''; sessionStorage.removeItem('vh_promo'); msg.textContent=why; msg.style.color='var(--danger)'; }
     render();
   };
   $('promo').addEventListener('keydown', e=>{ if(e.key==='Enter') $('apply-promo').click(); });
@@ -337,7 +386,7 @@ VH.ready.then(function(){
 
   $('checkout').onclick = ()=>{
     const user = Auth.current();
-    if(!user){ UI.toast('Sign in to check out. Your cart will be waiting.','warn'); setTimeout(()=>location.href='login.html?next=cart.html',800); return; }
+    if(!user){ location.href='login.html?next=cart.html'; return; } // the button reads "Sign in to check out"; the cart stays on this device
     const t = totals();
     const bad = t.lines.find(l=>l.qty>l.stock);
     if(bad){ UI.toast(bad.name+' exceeds available stock ('+bad.stock+').','danger'); return; }
@@ -350,9 +399,12 @@ VH.ready.then(function(){
     $('sched-t').textContent = pickup() ? 'When will you pick it up?' : 'When should we deliver?';
     $('cod-l').textContent = pickup() ? 'Pay at pickup' : 'Cash on delivery';
     $('cod-s').textContent = pickup() ? 'Cash at the counter' : 'Pay the rider';
+    $('lg-full').style.display = pickup() ? 'none' : ''; // pickup days are never fully booked
     $('co-name').value = Auth.fullName(user); $('co-phone').value = user.contact||''; $('co-email').value = user.email||'';
     $('co-addr').value = user.address||''; $('co-city').value = user.city||''; $('co-prov').value = user.province||'';
     $('co-alert').classList.remove('show'); $('co-terms').checked=false;
+    /* materials from Estimate AI: the estimate summary and your notes for our staff go in the order notes (staff see them with the order) */
+    const est = sessionStorage.getItem('vh_est_note'); if(est && !$('co-notes').value.trim()) $('co-notes').value = est;
     selDate=null; selSlot=null; $('slots').style.display='none'; $('sched').classList.remove('show');
     const e = earliest(); calY=e.getFullYear(); calM=e.getMonth();
     const lead = leadDays();
@@ -435,8 +487,8 @@ VH.ready.then(function(){
   function renderCoSum(){
     const t = totals(), n = t.lines.reduce((a,l)=>a+l.qty,0);
     $('co-sum').innerHTML = `<div><span>Subtotal (${n} item${n===1?'':'s'})</span><b>${peso(t.subtotal)}</b></div>`+
-      (t.discount?`<div><span>Promo ${esc(promo)}</span><b style="color:var(--danger)">-${peso(t.discount)}</b></div>`:'')+
-      `<div><span>${pickup()?'Store pickup':'Delivery'}</span><b>${t.fee?peso(t.fee):'Free'}</b></div><div><span>VAT (12%)</span><b>${peso(t.vat)}</b></div>`+
+      (t.discount?`<div><span>Promo (${esc(promo)})</span><b style="color:var(--danger)">-${peso(t.discount)}</b></div>`:'')+
+      `<div><span>${pickup()?'Store pickup':freeByCode(t)?'Delivery ('+esc(promo)+')':'Delivery'}</span><b>${t.fee?peso(t.fee):'Free'}</b></div><div><span>VAT (12%)</span><b>${peso(t.vat)}</b></div>`+
       `<div style="margin-top:6px"><b>Total to pay</b><b style="font-family:var(--font-head);font-size:28px">${peso(t.total)}</b></div>`;
   }
 
@@ -448,7 +500,7 @@ VH.ready.then(function(){
     document.querySelectorAll('#co-form .input').forEach(i=>i.classList.remove('error'));
     if(!name) return fail('Please enter your full name.', $('co-name'));
     if(!/^(09|\+639)\d{9}$/.test(phone)) return fail('Enter a valid PH mobile number (09XXXXXXXXX).', $('co-phone'));
-    if(!/^\S+@\S+\.\S+$/.test(email)) return fail('Enter an email so we can send your receipt.', $('co-email'));
+    if(!/^\S+@\S+\.\S+$/.test(email)) return fail('Enter a valid email address.', $('co-email'));
     if(!pickup() && !addr) return fail('Enter your street address.', $('co-addr'));
     if(!pickup() && !city) return fail('Enter your city or municipality.', $('co-city'));
     if(!selDate) return fail('Choose a date on the calendar.');
@@ -466,9 +518,9 @@ VH.ready.then(function(){
       pay: pay==='cod' && pickup() ? 'cop' : pay, payRef: pay!=='cod' && !online ? payRef : null, proof, promoCode:promo, schedule:{date:selDate, slot:selSlot},
       awaitPayMinutes: pay!=='cod' && online ? Pay.minutes() : 0 });
     if(!r.ok) return fail(r.msg);
-    if(r.order.status==='unpaid'){ if(!pickup() && !user.address) Auth.update(user.id,{address:addr,city,province:prov}); sessionStorage.removeItem('vh_promo'); promo=''; return goPay(r.order); }
+    if(r.order.status==='unpaid'){ if(!pickup() && !user.address) Auth.update(user.id,{address:addr,city,province:prov}); sessionStorage.removeItem('vh_promo'); promo=''; sessionStorage.removeItem('vh_est_note'); $('co-notes').value=''; return goPay(r.order); }
     if(!pickup() && !user.address) Auth.update(user.id,{address:addr,city,province:prov});
-    sessionStorage.removeItem('vh_promo'); promo='';
+    sessionStorage.removeItem('vh_promo'); promo=''; sessionStorage.removeItem('vh_est_note'); $('co-notes').value='';
     const o = r.order;
     $('co-form').style.display='none'; $('co-foot').style.display='none'; $('co-done').style.display='block';
     $('co-title').textContent='Order placed'; $('co-sub').textContent=''; steps(4);

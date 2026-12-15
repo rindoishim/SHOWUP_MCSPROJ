@@ -48,7 +48,7 @@ VH.ready.then(function(){
   const user = Admin.init('users','Manage users'); if(!user) return;
   const {Auth, Orders, ROLES, ACCESS, esc, fmtDate} = VH;
   const $ = id => document.getElementById(id);
-  const RB = {ADMIN:'b-purple',CASHIER:'b-blue',INVENTORY_STAFF:'b-indigo',CUSTOMER:'b-gray'};
+  const RB = {ADMIN:'b-purple',CASHIER:'b-blue',INVENTORY_STAFF:'b-green',CUSTOMER:'b-gray'}; // one colour per role (indigo was the same purple as Admin)
   let editId = null;
   // role names come from one place (VH.ROLES), so the filter, the form, the badges and the permission table always match
   const roleOpts = keys => keys.map(k=>`<option value="${k}">${esc(ROLES[k])}</option>`).join('');
@@ -121,7 +121,7 @@ VH.ready.then(function(){
       Auth.update(u.id,{status:on?'ACTIVE':'INACTIVE'}); Admin.toast(Auth.fullName(u)+(on?' can sign in again.':' is deactivated.'), on?'success':'danger'); render(); return; }
     if(ed) open(+ed.dataset.edit);
     if(rs){ const u=Auth.users().find(x=>x.id===+rs.dataset.reset); if(!await Admin.confirm('Reset password for '+Auth.fullName(u)+'?','A new temporary password will be generated and shown once.','Reset')) return;
-      const pw=genPw(); Auth.update(u.id,{password:pw}); await Admin.confirm('Temporary password','New password for '+u.username+': '+pw+'. Share it privately and ask them to change it.','Done',false,true); }
+      const pw=genPw(); Auth.update(u.id,{password:pw}); await Admin.confirm('Temporary password','New password for '+u.username+': '+pw+'. Share it privately. '+(u.role==='CUSTOMER'?'They can change it in My account.':'They can change it from their name at the top right of the staff portal.'),'Done',false,true); }
   };
   render();
 });

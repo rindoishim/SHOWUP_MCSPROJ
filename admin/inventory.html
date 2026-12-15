@@ -14,7 +14,7 @@
 .sbar i{display:block;height:100%;border-radius:3px}
 .pager{display:flex;justify-content:space-between;align-items:center;padding:11px 16px;border-top:1px solid var(--border);font-size:13px;color:var(--text-muted);flex-wrap:wrap;gap:8px}
 .pager div{display:flex;gap:4px}
-.pg{min-width:30px;height:30px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--paper);cursor:pointer;font-size:12px;font-weight:700}
+.pg{min-width:30px;height:30px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--paper);cursor:pointer;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums}
 .pg:hover{background:var(--hover)}.pg.on{background:var(--fill);color:var(--on-fill);border-color:transparent}
 .cat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
 .cat-card{background:var(--paper);border:1px solid var(--border);border-radius:var(--r-lg);padding:16px 18px}
@@ -44,7 +44,39 @@
 .imgdrop-t small{display:block;color:var(--text-muted);font-size:12px;margin-top:2px}
 .img-row{display:flex;gap:8px;margin-top:8px}.img-row .input{flex:1}
 .preview{padding:10px 14px;background:var(--success-tint);border:0;border-radius:var(--r-md);font-size:13px;color:var(--success);margin-top:12px}
-@media (max-width:600px){.pg{min-width:40px;height:40px}th.sort{height:40px}}
+/* measurements for Estimate AI */
+/* quick filter under the toolbar: same pill as the status filters on Orders & deliveries */
+.quick{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin:-4px 0 14px}
+.quick[hidden]{display:none}
+.qpill{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 6px 0 12px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--paper);color:var(--ink-2);font-size:13px;font-weight:500;white-space:nowrap;cursor:pointer;transition:background-color .15s,color .15s}
+.qpill:hover{background:var(--hover);color:var(--ink)}
+.qpill[aria-pressed="true"]{background:var(--fill);color:var(--on-fill);border-color:transparent}
+.qpill .n{min-width:22px;height:22px;padding:0 7px;border-radius:var(--r-pill);background:var(--accent);color:var(--on-accent);font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.quick-t{flex:1;min-width:260px;font-size:13px;line-height:1.45;color:var(--muted)}
+.quick-t b{font-weight:500;color:var(--warn-ink)}
+.spec-flag{display:inline-flex;align-items:center;gap:5px;height:26px;margin-top:5px;padding:0 10px;border:1px dashed color-mix(in oklch,var(--warn-ink) 55%,transparent);border-radius:var(--r-pill);background:none;color:var(--warn-ink);font-size:12px;font-weight:500;white-space:nowrap;cursor:pointer;transition:background-color .15s}
+.spec-flag:hover{background:var(--warn-tint)}
+.ig .spec-flag{margin-top:6px}
+.spec-sec{border-top:1px solid var(--line);padding-top:18px;margin-top:4px}
+.spec-head{display:flex;align-items:baseline;justify-content:space-between;gap:6px 12px;flex-wrap:wrap}
+.spec-t{font-size:17px;font-weight:600;letter-spacing:-.02em;color:var(--ink)}
+.spec-prog{font-size:13px;font-weight:500;color:var(--warn-ink);font-variant-numeric:tabular-nums}
+.spec-prog.done{color:var(--success)}.spec-prog.none{color:var(--muted);font-weight:400}
+.spec-lead{font-size:13px;line-height:1.5;margin-top:4px}
+.spec-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.spec-grid[hidden]{display:none}
+.spec-in{display:flex;gap:6px}
+.spec-in .input{flex:1;min-width:0;font-variant-numeric:tabular-nums}
+.spec-in .select{width:92px;flex-shrink:0}
+.spec-u{width:92px;flex-shrink:0;display:flex;align-items:center;padding:0 13px;border-radius:var(--r-md);background:var(--sunken);color:var(--ink-2);font-size:14px}
+.spec-more{display:flex;align-items:center;gap:8px;width:100%;min-height:42px;margin-top:14px;padding:0 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--paper);color:var(--ink);font-size:14px;font-weight:500;cursor:pointer;text-align:left;transition:background-color .15s}
+.spec-more:hover{background:var(--hover)}
+.spec-more svg{transition:transform .2s var(--ease)}
+.spec-more[aria-expanded="true"] svg{transform:rotate(90deg)}
+.spec-more .muted{margin-left:auto;font-size:13px;font-weight:400;font-variant-numeric:tabular-nums}
+.spec-note{margin-top:14px}
+@media (max-width:980px){.spec-grid{grid-template-columns:1fr}}
+@media (max-width:600px){.pg{min-width:40px;height:40px}th.sort{height:40px}.spec-flag,.qpill{height:40px}}
 </style>
 </head>
 <body>
@@ -65,6 +97,11 @@
       <select class="select auto" id="f-view" aria-label="View"><option value="table">Table view</option><option value="grid">Grid view</option></select>
       <button class="btn btn-ghost" id="csv">Export CSV</button>
       <button class="btn btn-primary" id="add">Add product</button>
+    </div>
+    <!-- shown while some items still lack their aisle's key measurements -->
+    <div class="quick" id="miss-row" hidden>
+      <button type="button" class="qpill" id="f-miss" aria-pressed="false" aria-describedby="miss-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15.5 15.5 3 21 8.5 8.5 21z"/><path d="m7.5 11.5 2 2M10.5 8.5l2 2M13.5 5.5l2 2"/></svg>Missing measurements <span class="n" id="miss-n"></span></button>
+      <span class="quick-t" id="miss-hint">Estimate AI uses an item's measurements to work out how much of it a job needs, so items without them can get the wrong quantities. Click an item's <b>to measure</b> tag to add them.</span>
     </div>
     <div class="inv-grid" id="inv-grid" style="display:none"></div>
     <div class="card" id="inv-table">
@@ -97,10 +134,10 @@
 <div class="modal-overlay" id="pm"><div class="modal" style="width:620px" role="dialog" aria-modal="true" aria-labelledby="pm-t">
   <div class="modal-head"><span class="modal-title" id="pm-t">Add product</span><button class="modal-x" data-close="pm" aria-label="Close">✕</button></div>
   <div class="modal-body"><div class="form-grid">
-    <div class="full"><label class="label" for="f-name">Product name *</label><input class="input" id="f-name"/></div>
-    <div><label class="label" for="f-sku">SKU *</label><input class="input" id="f-sku" style="text-transform:uppercase"/><div class="hint">Unique product code, e.g. HW-007</div></div>
+    <div class="full"><label class="label" for="f-name">Product name *</label><input class="input" id="f-name" aria-describedby="f-name-e"/><div class="field-err" id="f-name-e"></div></div>
+    <div><label class="label" for="f-sku">SKU *</label><input class="input" id="f-sku" style="text-transform:uppercase" aria-describedby="f-sku-h f-sku-e"/><div class="hint" id="f-sku-h">Unique product code, e.g. HW-007</div><div class="field-err" id="f-sku-e"></div></div>
     <div><label class="label" for="f-catid">Category *</label><select class="select" id="f-catid"></select></div>
-    <div><label class="label" for="f-price">Selling price (₱) *</label><input class="input" id="f-price" type="number" min="0" step="0.01"/></div>
+    <div><label class="label" for="f-price">Selling price (₱) *</label><input class="input" id="f-price" type="number" min="0" step="0.01" aria-describedby="f-price-e"/><div class="field-err" id="f-price-e"></div></div>
     <div><label class="label" for="f-cost">Cost price (₱)</label><input class="input" id="f-cost" type="number" min="0" step="0.01"/></div>
     <div><label class="label" for="p-stock">Stock on hand</label><input class="input" id="p-stock" type="number" min="0"/><div class="hint" id="stock-hint"></div></div>
     <div><label class="label" for="f-th">Reorder level</label><input class="input" id="f-th" type="number" min="0"/></div>
@@ -115,9 +152,19 @@
         <div class="imgdrop-t" id="img-t"><b>Drag a photo here</b> or <u>choose a file</u><small id="img-s">JPG, PNG or WebP from this computer. Resized to 800 px to save space.</small></div>
         <input type="file" id="img-file" accept="image/*" hidden/>
       </div>
-      <div class="img-row"><input class="input" id="f-img" placeholder="…or paste an image link (https://…)" aria-label="Image link"/><button type="button" class="btn btn-ghost btn-sm" id="img-clear">Remove photo</button></div>
+      <div class="img-row"><input class="input" id="f-img" placeholder="…or paste an image link (https://…)" aria-label="Image link" aria-describedby="f-img-e"/><button type="button" class="btn btn-ghost btn-sm" id="img-clear">Remove photo</button></div>
+      <div class="field-err" id="f-img-e"></div>
     </div>
     <div class="full"><label class="label" for="f-desc">Description</label><textarea class="textarea" id="f-desc"></textarea></div>
+    <!-- measurements for Estimate AI: the fields are built from VH.Specs below -->
+    <div class="full spec-sec" role="group" aria-labelledby="spec-t" id="spec-sec">
+      <div class="spec-head"><span class="spec-t" id="spec-t">Measurements</span><span class="spec-prog" id="spec-prog"></span></div>
+      <p class="hint spec-lead">Estimate AI uses these to work out how much of this item a job needs, so its lists are only as accurate as these numbers. Fill in the ones for this aisle and leave a box empty if it doesn't apply. <span id="spec-per"></span> Fractions like 3/4 are fine.</p>
+      <div class="spec-grid" id="spec-key"></div>
+      <button type="button" class="spec-more" id="spec-more" aria-expanded="false" aria-controls="spec-rest"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>More measurements<span class="muted" id="spec-more-n"></span></button>
+      <div class="spec-grid" id="spec-rest" hidden></div>
+      <div class="spec-note"><label class="label" for="sp-note">Measurement note</label><input class="input" id="sp-note" maxlength="200" autocomplete="off" placeholder="e.g. 1 box = 4 tiles, 60 × 60 cm" aria-describedby="sp-note-h sp-note-e"/><div class="hint" id="sp-note-h">Anything else about size or packing that Estimate AI should know. Up to 200 characters.</div><div class="field-err" id="sp-note-e"></div></div>
+    </div>
   </div></div>
   <div class="modal-foot"><button class="btn btn-ghost" data-close="pm">Cancel</button><button class="btn btn-primary" id="pm-save">Add product</button></div>
 </div></div>
@@ -155,14 +202,21 @@
 <script>
 VH.ready.then(function(){
   const user = Admin.init('inventory','Products & stock'); if(!user) return;
-  const {Catalog, Auth, CAT_COLORS, peso, pesoShort, esc, fmtDateTime, downloadCSV} = VH;
+  const {Catalog, Auth, Specs, CAT_COLORS, peso, pesoShort, esc, fmtDateTime, downloadCSV} = VH;
   /* product photo from the catalog or assets/js/photos.js; relative paths there are from the site root */
   const photoOf = p => { let v = p.img || (window.VH_PHOTOS && VH_PHOTOS[p.sku]) || ''; if (Array.isArray(v)) v = v[0] || ''; return v && !/^(https?:|data:|\/)/.test(v) ? '../' + v : v; };
   const $ = id => document.getElementById(id);
   const me = Auth.fullName(user);
   const BADGE = {yellow:'b-yellow',blue:'b-blue',green:'b-green',red:'b-red',purple:'b-purple',gray:'b-gray'};
   const PER = 15;
-  let sortCol='name', sortDir=1, page=1, editId=null, adjId=null, editCat=null;
+  let sortCol='name', sortDir=1, page=1, editId=null, adjId=null, editCat=null, missOnly=false;
+  const catLabel = c => (c.icon ? esc(c.icon)+' ' : '') + esc(c.name);
+  /* the aisle's key measurements an item still lacks, as a small button that opens it at its Measurements */
+  const RULER = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15.5 15.5 3 21 8.5 8.5 21z"/><path d="m7.5 11.5 2 2M10.5 8.5l2 2M13.5 5.5l2 2"/></svg>';
+  function specFlag(p){
+    const m = Specs.missing(p); if(!m.length) return '';
+    return `<button type="button" class="spec-flag" data-specs="${p.id}" title="Estimate AI needs: ${esc(m.map(k=>Specs.field(k).label.toLowerCase()).join(', '))}" aria-label="${m.length} to measure: add the missing measurements for ${esc(p.name)}">${RULER}${m.length} to measure</button>`;
+  }
 
   /* tabs */
   function tab(t){ document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.t===t)); document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t)); history.replaceState(null,'','#'+t); renderAll(); }
@@ -176,10 +230,13 @@ VH.ready.then(function(){
       <div class="stat green"><div class="stat-ic"></div><div class="stat-l">Value at cost</div><div class="stat-v">${pesoShort(ps.reduce((a,p)=>a+p.cost*p.stock,0))}</div><div class="stat-s">Retail ${pesoShort(ps.reduce((a,p)=>a+p.price*p.stock,0))}</div></div>`;
     // the low and out of stock count sits on the Restock tab, where it gets acted on
     $('low-cnt').textContent = low.length || ''; $('low-cnt').style.display = low.length?'':'none';
+    // items without their aisle's key measurements; the row goes away once every item has them
+    const miss = ps.filter(p=>Specs.missing(p).length).length;
+    $('miss-n').textContent = miss; $('miss-row').hidden = !miss && !missOnly;
   }
   function catFilter(){
     const cur = $('f-cat').value;
-    $('f-cat').innerHTML = '<option value="">All categories</option>'+Catalog.categories().map(c=>`<option value="${c.id}">${c.icon} ${esc(c.name)}</option>`).join('');
+    $('f-cat').innerHTML = '<option value="">All categories</option>'+Catalog.categories().map(c=>`<option value="${c.id}">${catLabel(c)}</option>`).join('');
     $('f-cat').value = cur;
   }
 
@@ -190,12 +247,14 @@ VH.ready.then(function(){
       if(q && ![p.name,p.sku,p.brand].join(' ').toLowerCase().includes(q)) return false;
       if(c && p.catId!==c) return false;
       const k = Catalog.stockStatus(p).key; if(s && k!==s) return false;
+      if(missOnly && !Specs.missing(p).length) return false;
       return true;
     }).sort((a,b)=>{ let x=a[sortCol], y=b[sortCol]; if(typeof x==='string'){x=x.toLowerCase();y=y.toLowerCase();} return x<y?-sortDir:x>y?sortDir:0; });
   }
   function renderProducts(){
     const l = filtered(); const pages = Math.max(1,Math.ceil(l.length/PER)); if(page>pages) page=1;
     const sl = l.slice((page-1)*PER, page*PER);
+    const none = missOnly ? 'No items here are missing measurements.' : 'No products match your filters.';
     $('tbody').innerHTML = sl.length ? sl.map(p=>{
       const c = Catalog.category(p.catId), st = Catalog.stockStatus(p);
       const pct = Math.min(100, p.stock/Math.max(1,p.threshold*3)*100);
@@ -205,43 +264,114 @@ VH.ready.then(function(){
         <td><span class="badge ${BADGE[c.color]}">${esc(c.name)}</span></td>
         <td class="r"><b>${peso(p.price)}</b><div class="muted" style="font-size:11px">/ ${esc(p.unit)}</div></td>
         <td class="r muted">${peso(p.cost)}</td>
-        <td><b>${p.stock}</b> <span class="muted" style="font-size:11.5px">${esc(p.unit)}</span><div class="sbar"><i style="width:${pct}%;background:${col}"></i></div></td>
-        <td><span class="badge ${st.key==='out'?'b-red':st.key==='low'?'b-yellow':'b-green'}">${st.label}</span></td>
+        <td><b>${p.stock}</b> <span class="muted" style="font-size:11.5px">${esc(VH.unitFor(p.stock, p.unit))}</span><div class="sbar"><i style="width:${pct}%;background:${col}"></i></div></td>
+        <td><span class="badge ${st.key==='out'?'b-red':st.key==='low'?'b-yellow':'b-green'}">${st.label}</span>${(f=>f?'<div>'+f+'</div>':'')(specFlag(p))}</td>
         <td><button class="icon-btn" data-adj="${p.id}" title="Adjust stock">Adjust</button> <button class="icon-btn" data-edit="${p.id}">Edit</button> <button class="icon-btn del" data-del="${p.id}">Delete</button></td></tr>`;
-    }).join('') : '<tr><td colspan="8" class="empty">No products match your filters.</td></tr>';
+    }).join('') : `<tr><td colspan="8" class="empty">${none}</td></tr>`;
     const grid = $('f-view').value==='grid';
     $('inv-table').style.display = grid?'none':''; $('inv-grid').style.display = grid?'grid':'none';
     if(grid) $('inv-grid').innerHTML = l.length ? l.map(p=>{ const st=Catalog.stockStatus(p);
-      return `<div class="ig"><div class="ig-art" data-tile="${Admin.tileOf(p.homeCatId||p.catId)}">${(ph=>ph?`<img src="${esc(ph)}" alt="" loading="lazy" onerror="this.remove()"/>`:'')(photoOf(p))}${Art.cat(p.homeCatId||p.catId)}${st.key!=='in'?`<span class="badge ${st.key==='out'?'b-red':'b-yellow'}">${st.label}</span>`:''}</div>
-        <div class="ig-b"><div class="muted" style="font-size:13px">${esc(Catalog.category(p.catId).name)} · ${esc(p.sku)}</div><b>${esc(p.name)}</b>
-        <div class="ig-row"><span style="font-family:var(--font-head);font-size:24px;font-weight:600">${peso(p.price)}</span><span><b>${p.stock}</b> ${esc(p.unit)}</span></div>
-        <div style="display:flex;gap:4px;margin-top:10px"><button class="icon-btn" data-adj="${p.id}" title="Adjust stock">Adjust</button><button class="icon-btn" data-edit="${p.id}">Edit</button><button class="icon-btn del" data-del="${p.id}">Delete</button></div></div></div>`; }).join('') : '<div class="empty">No products match your filters.</div>';
+      return `<div class="ig"><div class="ig-art" data-tile="${Admin.tileOf(p.catId)}">${(ph=>ph?`<img src="${esc(ph)}" alt="" loading="lazy" onerror="this.remove()"/>`:'')(photoOf(p))}${Art.cat(p.catId)}${st.key!=='in'?`<span class="badge ${st.key==='out'?'b-red':'b-yellow'}">${st.label}</span>`:''}</div>
+        <div class="ig-b"><div class="muted" style="font-size:13px">${esc(Catalog.category(p.catId).name)} · ${esc(p.sku)}</div><b>${esc(p.name)}</b>${specFlag(p)}
+        <div class="ig-row"><span style="font-family:var(--font-head);font-size:24px;font-weight:600">${peso(p.price)}</span><span><b>${p.stock}</b> ${esc(VH.unitFor(p.stock, p.unit))}</span></div>
+        <div style="display:flex;gap:4px;margin-top:10px"><button class="icon-btn" data-adj="${p.id}" title="Adjust stock">Adjust</button><button class="icon-btn" data-edit="${p.id}">Edit</button><button class="icon-btn del" data-del="${p.id}">Delete</button></div></div></div>`; }).join('') : `<div class="empty">${none}</div>`;
     $('pinfo').textContent = `Showing ${sl.length?((page-1)*PER+1):0}–${(page-1)*PER+sl.length} of ${l.length}`;
     $('pbtns').innerHTML = pages>1 ? Array.from({length:pages},(_,i)=>`<button class="pg${i+1===page?' on':''}" data-pg="${i+1}">${i+1}</button>`).join('') : '';
   }
   document.querySelectorAll('th.sort').forEach(th=>{ th.onclick=()=>{ const c=th.dataset.s; if(sortCol===c) sortDir*=-1; else {sortCol=c;sortDir=1;} document.querySelectorAll('th.sort').forEach(x=>x.classList.remove('asc','desc')); th.classList.add(sortDir===1?'asc':'desc'); renderProducts(); };
     th.tabIndex=0; th.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); th.click(); } }; }); // sortable from the keyboard too
   ['q','f-cat','f-stock','f-view'].forEach(id=>$(id).addEventListener(id==='q'?'input':'change',()=>{page=1;renderProducts();}));
-  $('inv-grid').onclick = e=>{ const a=e.target.closest('[data-adj]'), ed=e.target.closest('[data-edit]'), d=e.target.closest('[data-del]'); if(a) openAdj(+a.dataset.adj); if(ed) openProd(+ed.dataset.edit); if(d) delProd(+d.dataset.del); };
-  $('pbtns').onclick = e=>{ const b=e.target.closest('[data-pg]'); if(b){ page=+b.dataset.pg; renderProducts(); } };
-  $('tbody').onclick = e=>{
-    const a=e.target.closest('[data-adj]'), ed=e.target.closest('[data-edit]'), d=e.target.closest('[data-del]');
-    if(a) openAdj(+a.dataset.adj); if(ed) openProd(+ed.dataset.edit); if(d) delProd(+d.dataset.del);
+  $('f-miss').onclick = ()=>{ missOnly = !missOnly; $('f-miss').setAttribute('aria-pressed', missOnly); page=1; stats(); renderProducts(); };
+  const rowAct = e=>{
+    const a=e.target.closest('[data-adj]'), ed=e.target.closest('[data-edit]'), d=e.target.closest('[data-del]'), sp=e.target.closest('[data-specs]');
+    if(a) openAdj(+a.dataset.adj); if(ed) openProd(+ed.dataset.edit); if(d) delProd(+d.dataset.del); if(sp) openProd(+sp.dataset.specs, true);
   };
+  $('inv-grid').onclick = rowAct; $('tbody').onclick = rowAct;
+  $('pbtns').onclick = e=>{ const b=e.target.closest('[data-pg]'); if(b){ page=+b.dataset.pg; renderProducts(); } };
 
-  function openProd(id){
+  function openProd(id, toSpecs){
     editId = id||null; const p = id?Catalog.product(id):null;
     $('pm-t').textContent = p?'Edit product':'Add product'; $('pm-save').textContent = p?'Save changes':'Add product';
-    $('f-catid').innerHTML = Catalog.categories().map(c=>`<option value="${c.id}">${c.icon} ${esc(c.name)}</option>`).join('');
+    $('f-catid').innerHTML = Catalog.categories().map(c=>`<option value="${c.id}">${catLabel(c)}</option>`).join('');
     const v = (k,d)=>p&&p[k]!=null?p[k]:d;
     $('f-name').value=v('name',''); $('f-sku').value=v('sku',''); $('f-catid').value=v('catId',+$('f-cat').value||1);
     $('f-price').value=v('price',''); $('f-cost').value=v('cost',''); $('p-stock').value=v('stock',0); $('f-th').value=v('threshold',10);
     $('f-unit').value=v('unit','pcs'); $('f-brand').value=v('brand',''); $('f-loc').value=v('location',''); $('f-badge').value=v('badge','')||'';
     $('f-orig').value=v('orig','')||''; setImg(v('img','')); $('f-desc').value=v('desc','');
     $('p-stock').disabled = !!p; $('stock-hint').textContent = p?'Change it with “Adjust” in the product list, which keeps an audit trail.':'Opening stock';
+    fillSpecs(p&&p.specs); setMore(false); placeSpecs(); perUnit(); CHECKED.forEach(i=>fieldErr(i,''));
     Admin.openModal('pm'); $('f-name').focus();
+    // from a "Missing measurements" button: start at the first one the aisle still needs
+    if(toSpecs && p){ const k = Specs.missing(p)[0], i = $(k ? 'sp-'+k : 'sp-note'); i.focus({preventScroll:true}); i.scrollIntoView({block:'center'}); }
   }
   $('add').onclick = ()=>openProd();
+
+  /* Measurements for Estimate AI (VH.Specs). Every field is built once, then moved: the aisle's key
+     measurements on top, the rest behind "More measurements", so anything typed survives a category change. */
+  const SP = {};
+  Specs.fields.forEach(f=>{
+    const id = 'sp-'+f.key, us = Specs.units(f.key), w = document.createElement('div');
+    w.className = 'spec';
+    w.innerHTML = `<label class="label" for="${id}">${esc(f.label)}</label>
+      <div class="spec-in"><input class="input" id="${id}" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="${us.length>1?'':id+'-u '}${id}-h ${id}-e"/>${us.length>1
+        ? `<select class="select" id="${id}-u" aria-label="${esc(f.label)} unit">${us.map(u=>`<option value="${esc(u)}">${esc(u)}</option>`).join('')}</select>`
+        : `<span class="spec-u" id="${id}-u">${esc(us[0])}</span>`}</div>
+      <div class="hint" id="${id}-h">${esc(f.help)}</div><div class="field-err" id="${id}-e"></div>`;
+    SP[f.key] = w; $('spec-rest').appendChild(w); // in the page from the start; placeSpecs() sorts them per aisle
+  });
+  const specVal = k => $('sp-'+k).value.trim();
+  const unitOf = k => { const u = $('sp-'+k+'-u'); return u.tagName==='SELECT' ? u.value : u.textContent; };
+  function setMore(open){ $('spec-more').setAttribute('aria-expanded', open); $('spec-rest').hidden = !open; }
+  $('spec-more').onclick = ()=>setMore($('spec-rest').hidden);
+  function placeSpecs(){
+    const c = Catalog.category(+$('f-catid').value), key = Specs.suggested(c.id);
+    Specs.fields.forEach(f=>(key.includes(f.key) ? $('spec-key') : $('spec-rest')).appendChild(SP[f.key]));
+    $('spec-key').hidden = !key.length;
+    // a measurement already typed in or flagged never hides behind the toggle
+    if([...$('spec-rest').querySelectorAll('.input')].some(i=>i.value.trim() || i.hasAttribute('aria-invalid'))) setMore(true);
+    specProg();
+  }
+  /* a box counts as filled once it holds a number that saves: above 0 and below 100,000 after rounding to 3 decimals */
+  const usable = k => { const t = specVal(k), v = Math.round(Number(frac(t)) * 1000) / 1000; return !!t && isFinite(v) && v > 0 && v < 100000; };
+  function specProg(){
+    const c = Catalog.category(+$('f-catid').value), key = Specs.suggested(c.id), done = key.filter(usable).length;
+    const pr = $('spec-prog');
+    pr.textContent = !key.length ? 'No key measurements for '+c.name : done===key.length ? 'All '+key.length+' key measurements filled' : done+' of '+key.length+' key measurements filled';
+    pr.className = 'spec-prog' + (!key.length ? ' none' : done===key.length ? ' done' : '');
+    const rest = Specs.fields.filter(f=>!key.includes(f.key)), rf = rest.filter(f=>usable(f.key)).length;
+    $('spec-more-n').textContent = rest.length + ' more' + (rf ? ' · '+rf+' filled' : '');
+  }
+  function perUnit(){ const u = $('f-unit').value.trim() || 'pcs'; $('spec-per').textContent = '“Per unit” means one '+(/^(pcs?|pieces?)$/i.test(u) ? 'piece' : u)+', the way this item is sold.'; }
+  function fillSpecs(s){
+    s = s || {};
+    Specs.fields.forEach(f=>{ const e = s[f.key], u = $('sp-'+f.key+'-u');
+      $('sp-'+f.key).value = e && e.v!=null ? e.v : '';
+      if(u.tagName==='SELECT') u.value = e && Specs.units(f.key).includes(e.u) ? e.u : Specs.units(f.key)[0]; });
+    $('sp-note').value = s.note || '';
+    specErrors({});
+  }
+  /* "3/4" or "1 1/4" -> a decimal; anything else goes to Specs.clean as typed */
+  const frac = t => { const m = /^(?:(\d+)[\s-]+)?(\d+)\/(\d+)$/.exec(t); return m && +m[3] ? +(m[1]||0) + m[2]/m[3] : t; };
+  function readSpecs(){
+    const raw = { note: $('sp-note').value };
+    Specs.fields.forEach(f=>{ const t = specVal(f.key); if(t) raw[f.key] = { v: frac(t), u: unitOf(f.key) }; });
+    return raw;
+  }
+  /* shows each message under its own box; returns the first box with a problem, top to bottom */
+  function specErrors(errs){
+    Specs.fields.map(f=>f.key).concat('note').forEach(k=>{ const i = $('sp-'+k), m = errs[k] || '';
+      $('sp-'+k+'-e').textContent = m;
+      if(m) i.setAttribute('aria-invalid','true'); else i.removeAttribute('aria-invalid'); });
+    if($('spec-rest').querySelector('[aria-invalid]')) setMore(true); // never leave a problem hidden behind the toggle
+    return $('spec-sec').querySelector('.input[aria-invalid]');
+  }
+  $('spec-sec').addEventListener('input', e=>{
+    const i = e.target.closest('.input'); if(!i) return;
+    if(i.hasAttribute('aria-invalid')){ i.removeAttribute('aria-invalid'); $(i.id+'-e').textContent = ''; }
+    specProg();
+  });
+  $('f-catid').addEventListener('change', placeSpecs);
+  $('f-unit').addEventListener('input', perUnit);
 
   /* Product photo: upload from this computer (file picker or drag and drop) or paste a link.
      Uploads are shrunk to 800 px JPEG and stored with the product. */
@@ -283,17 +413,36 @@ VH.ready.then(function(){
   $('f-img').oninput = ()=>{ upImg=''; const u=$('f-img').value.trim(); showPv(/^https?:\/\//i.test(u)?u:'', /^https?:\/\//i.test(u)?'Photo from link.':''); };
   $('img-clear').onclick = ()=>setImg('');
   ['dragover','drop'].forEach(t=>window.addEventListener(t, e=>{ if(e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); })); // a missed drop shouldn't open the file in the tab
+  /* a field's own message, under it, with a red outline */
+  function fieldErr(id, msg){ const i = $(id); $(id+'-e').textContent = msg || ''; if(msg) i.setAttribute('aria-invalid','true'); else i.removeAttribute('aria-invalid'); }
+  const CHECKED = ['f-name','f-sku','f-price','f-img'];
+  $('pm').addEventListener('input', e=>{ const i = e.target; if(CHECKED.includes(i.id) && i.hasAttribute('aria-invalid')) fieldErr(i.id, ''); });
   $('pm-save').onclick = ()=>{
     const name=$('f-name').value.trim(), sku=$('f-sku').value.trim().toUpperCase(), price=parseFloat($('f-price').value);
-    if(!name||!sku) return Admin.toast('Name and SKU are required.','danger');
-    if(!(price>=0)) return Admin.toast('Enter a valid selling price.','danger');
     const list = Catalog.products();
-    if(list.some(p=>p.sku===sku && p.id!==editId)) return Admin.toast('SKU '+sku+' already exists.','danger');
     const orig = parseFloat($('f-orig').value);
     const data = {name, sku, catId:+$('f-catid').value, price, cost:parseFloat($('f-cost').value)||0, threshold:Math.max(0,parseInt($('f-th').value)||0),
       unit:$('f-unit').value.trim()||'pcs', brand:$('f-brand').value.trim(), location:$('f-loc').value.trim(), badge:$('f-badge').value||null,
       orig: orig>price?orig:null, img:upImg||$('f-img').value.trim(), desc:$('f-desc').value.trim()};
-    if(data.img && !upImg && !/^https?:\/\//i.test(data.img)) return Admin.toast('Image link must start with http:// or https://','danger');
+    // every problem shows under its own box at once; the footer says how many
+    const errs = {};
+    if(!name) errs['f-name'] = 'Enter the product name.';
+    if(!sku) errs['f-sku'] = 'Enter a SKU.'; else if(list.some(p=>p.sku===sku && p.id!==editId)) errs['f-sku'] = 'SKU '+sku+' is already used by another product.';
+    if(!(price>=0)) errs['f-price'] = 'Enter the selling price.';
+    if(data.img && !upImg && !/^https?:\/\//i.test(data.img)) errs['f-img'] = 'An image link must start with http:// or https://';
+    CHECKED.forEach(id=>fieldErr(id, errs[id]));
+    // measurements: checked by VH.Specs (and again by the database)
+    const sp = Specs.clean(readSpecs());
+    Object.keys(sp.specs).forEach(k=>{ const e = sp.specs[k]; // a number that rounds to 0, or up to 100,000, would be refused when saved
+      if(k!=='note' && !(e.v>0 && e.v<100000)) sp.errors[k] = Specs.field(k).label + (e.v>0 ? ' is too large.' : ' is too small for this unit. Use a smaller unit.'); });
+    specErrors(sp.errors);
+    const bad = $('pm').querySelector('.modal-body [aria-invalid]');
+    if(bad){
+      bad.focus({preventScroll:true}); bad.scrollIntoView({block:'center'});
+      const n = Object.keys(errs).length + Object.keys(sp.errors).length;
+      return Admin.toast(n>1 ? n+' boxes need fixing. They are marked in red.' : 'One box needs fixing. It is marked in red.','danger');
+    }
+    data.specs = sp.specs;
     const full = ()=>Admin.toast('Not enough browser storage for this photo. Use a smaller image or an image link.','danger');
     if(editId){ Object.assign(list.find(p=>p.id===editId), data); if(!Catalog.saveProducts(list)) return full(); Admin.toast('Product updated.','success'); }
     else {
@@ -312,9 +461,9 @@ VH.ready.then(function(){
   }
 
   /* adjust */
-  function openAdj(id){ adjId=id; const p=Catalog.product(id); $('am-name').textContent=p.name; $('am-cur').textContent=p.stock+' '+p.unit; $('am-type').value='add'; $('am-qty').value=''; $('am-reason').value=''; adjPrev(); Admin.openModal('am'); $('am-qty').focus(); }
+  function openAdj(id){ adjId=id; const p=Catalog.product(id); $('am-name').textContent=p.name; $('am-cur').textContent=VH.qtyUnit(p.stock, p.unit); $('am-type').value='add'; $('am-qty').value=''; $('am-reason').value=''; adjPrev(); Admin.openModal('am'); $('am-qty').focus(); }
   function adjNew(){ const p=Catalog.product(adjId); const t=$('am-type').value, q=Math.max(0,parseInt($('am-qty').value)||0); return t==='add'?p.stock+q:t==='remove'?Math.max(0,p.stock-q):q; }
-  function adjPrev(){ const p=Catalog.product(adjId); const n=adjNew(); $('am-prev').textContent='New stock: '+n+' '+p.unit+(n<=p.threshold?', at or below reorder level ('+p.threshold+')':''); }
+  function adjPrev(){ const p=Catalog.product(adjId); const n=adjNew(); $('am-prev').textContent='New stock: '+VH.qtyUnit(n, p.unit)+(n<=p.threshold?', at or below reorder level ('+p.threshold+')':''); }
   ['am-type','am-qty'].forEach(i=>$(i).addEventListener('input',adjPrev));
   $('am-save').onclick = ()=>{
     const p=Catalog.product(adjId); const t=$('am-type').value; const q=parseInt($('am-qty').value);
@@ -353,7 +502,7 @@ VH.ready.then(function(){
     $('restock-all').style.display = low.length?'':'none';
     $('restock').innerHTML = low.length ? low.map(p=>{ const sug=Math.max(1,p.threshold*2-p.stock);
       return `<div class="rs"><div class="grow"><b>${esc(p.name)}</b><div class="muted" style="font-size:12px">${esc(p.sku)} · ${esc(p.location||'-')} · reorder level ${p.threshold}</div></div>
-      <span class="badge ${p.stock===0?'b-red':'b-yellow'}">${p.stock} ${esc(p.unit)} left</span>
+      <span class="badge ${p.stock===0?'b-red':'b-yellow'}">${p.stock} ${esc(VH.unitFor(p.stock, p.unit))} left</span>
       <input class="input" type="number" min="1" value="${sug}" id="rq-${p.id}" aria-label="Quantity of ${esc(p.name)} to receive"/><button class="btn btn-ghost btn-sm" data-rq="${p.id}">Receive</button></div>`; }).join('')
       : '<div class="empty">All products are above their reorder level.</div>';
   }
@@ -373,7 +522,8 @@ VH.ready.then(function(){
   }
   $('log-q').oninput = renderLog;
 
-  $('csv').onclick = ()=>{ const l=filtered(); downloadCSV('vreymar-inventory-'+new Date().toISOString().slice(0,10)+'.csv', [['SKU','Name','Category','Brand','Price','Cost','Stock','Unit','Reorder level','Location','Status'], ...l.map(p=>[p.sku,p.name,Catalog.category(p.catId).name,p.brand,p.price,p.cost,p.stock,p.unit,p.threshold,p.location,Catalog.stockStatus(p).label])]); Admin.toast('Exported '+l.length+' products.','success'); };
+  $('csv').onclick = ()=>{ const l=filtered(); downloadCSV('vreymar-inventory-'+new Date().toISOString().slice(0,10)+'.csv', [['SKU','Name','Category','Brand','Price','Cost','Stock','Unit','Reorder level','Location','Status','Measurements','Missing measurements'], ...l.map(p=>[p.sku,p.name,Catalog.category(p.catId).name,p.brand,p.price,p.cost,p.stock,p.unit,p.threshold,p.location,Catalog.stockStatus(p).label,
+    Specs.list(p).map(s=>s.label+': '+s.text).concat(p.specs&&p.specs.note?['Note: '+p.specs.note]:[]).join('; '), Specs.missing(p).map(k=>Specs.field(k).label).join('; ')])]); Admin.toast('Exported '+l.length+' products.','success'); };
 
   function renderAll(){ stats(); catFilter(); renderProducts(); renderCats(); renderRestock(); renderLog(); }
   renderAll();

@@ -22,12 +22,23 @@
     { key: 'users', href: 'users.html', icon: IC.users, label: 'Manage users' }
   ];
 
-  function toast(msg, type) {
+  function toast(msg, type, corner) {
+    // a problem with what's being done in an open dialog shows in that dialog, beside its buttons, instead of covering them
+    const dlg = !corner && (type === 'danger' || type === 'warn') && [...document.querySelectorAll('.modal-overlay.open')].pop();
+    const foot = dlg && dlg.querySelector('.modal-foot');
+    if (foot) {
+      footMsg(dlg);
+      const s = document.createElement('span'); s.className = 'foot-msg ' + type; s.setAttribute('role', 'alert'); s.textContent = msg;
+      foot.prepend(s); return;
+    }
     let w = document.querySelector('.toast-wrap');
     if (!w) { w = document.createElement('div'); w.className = 'toast-wrap'; w.setAttribute('aria-live', 'polite'); document.body.appendChild(w); }
     const t = document.createElement('div'); t.className = 'toast' + (type ? ' ' + type : ''); t.textContent = msg; w.appendChild(t);
     setTimeout(() => t.remove(), 3000);
   }
+  /* a dialog's message goes away once something in it is changed, or when it closes */
+  function footMsg(m) { const s = m && m.querySelector('.modal-foot .foot-msg'); if (s) s.remove(); }
+  ['input', 'change'].forEach(t => document.addEventListener(t, e => { if (e.target.closest) footMsg(e.target.closest('.modal-overlay.open')); }, true));
   /* Dialogs: opening one moves keyboard focus into it (a [data-autofocus] control, else the first field, else the close button);
      closing it hands focus back to whatever opened it */
   const openers = new Map(), onClose = new Map();
@@ -40,11 +51,22 @@
   }
   function closeModal(id) {
     const m = typeof id === 'string' ? document.getElementById(id) : id; if (!m || !m.classList.contains('open')) return;
-    m.classList.remove('open');
+    m.classList.remove('open'); footMsg(m);
     const o = openers.get(m); openers.delete(m);
     const a = document.activeElement; // inside the dialog, or nowhere after a click on the backdrop
-    if (o && o.isConnected && (!a || a === document.body || m.contains(a))) o.focus();
+    if (o && (!a || a === document.body || m.contains(a))) {
+      const back = () => { const t = o.isConnected ? o : twin(o); if (t) t.focus({ preventScroll: !o.isConnected }); };
+      back();
+      // a save usually redraws the list right after, replacing the button that opened the dialog: move to its new copy
+      setTimeout(() => { const n = document.activeElement; if (!o.isConnected && (!n || n === document.body)) back(); }, 0);
+    }
     const f = onClose.get(m); if (f) { onClose.delete(m); f(); }
+  }
+  /* the same control after a redraw: same tag, id and data-* attributes */
+  function twin(el) {
+    const at = [...el.attributes].filter(x => x.name === 'id' || x.name.startsWith('data-'));
+    if (!at.length) return null;
+    try { return document.querySelector(el.tagName.toLowerCase() + at.map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join('')); } catch (e) { return null; }
   }
   document.addEventListener('click', e => {
     if (e.target.classList && e.target.classList.contains('modal-overlay')) closeModal(e.target);
@@ -71,8 +93,62 @@
       ok.onclick = () => done(true); m.querySelector('#cf-no').onclick = () => done(false);
       onClose.set(m, () => res(false)); // Escape or a click outside counts as Cancel
       openers.set(m, document.activeElement);
-      m.classList.add('open'); ok.focus();
+      // a destructive action starts on Cancel, so a stray Enter (or a scanner's) can't delete or clear anything
+      m.classList.add('open'); (danger && !info ? m.querySelector('#cf-no') : ok).focus();
     });
+  }
+
+  /* Change password: staff have no account page, so it opens from the account menu in the top bar.
+     The database checks the current password (vh_change_password); a new one needs 8+ characters with a number and a symbol. */
+  function passwordDlg(user) {
+    let m = document.getElementById('pw-dlg');
+    const $ = id => m.querySelector('#' + id), F = ['pw-cur', 'pw-new', 'pw-new2'];
+    const err = (id, msg) => { const i = $(id); $(id + '-e').textContent = msg || ''; if (msg) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid'); };
+    if (!m) {
+      m = document.createElement('div'); m.className = 'modal-overlay'; m.id = 'pw-dlg';
+      m.innerHTML = `<form class="modal" style="width:440px" role="dialog" aria-modal="true" aria-labelledby="pw-t" novalidate>
+        <div class="modal-head"><span class="modal-title" id="pw-t">Change password</span><button type="button" class="modal-x" data-close="pw-dlg" aria-label="Close">✕</button></div>
+        <div class="modal-body" style="display:grid;gap:14px">
+          <input type="text" id="pw-user" autocomplete="username" hidden/>
+          <div><label class="label" for="pw-cur">Current password</label><input class="input" id="pw-cur" type="password" autocomplete="current-password" aria-describedby="pw-cur-e" data-autofocus/><div class="field-err" id="pw-cur-e"></div></div>
+          <div><label class="label" for="pw-new">New password</label><input class="input" id="pw-new" type="password" autocomplete="new-password" aria-describedby="pw-new-h pw-new-e"/><div class="hint" id="pw-new-h">At least 8 characters, with a number and a symbol.</div><div class="field-err" id="pw-new-e"></div></div>
+          <div><label class="label" for="pw-new2">Confirm new password</label><input class="input" id="pw-new2" type="password" autocomplete="new-password" aria-describedby="pw-new2-e"/><div class="field-err" id="pw-new2-e"></div></div>
+          <label class="check"><input type="checkbox" id="pw-show"/>Show passwords</label>
+        </div>
+        <div class="modal-foot"><button type="button" class="btn btn-ghost" data-close="pw-dlg">Cancel</button><button type="submit" class="btn btn-primary" id="pw-save">Change password</button></div>
+      </form>`;
+      document.body.appendChild(m);
+      m.addEventListener('input', e => { if (F.includes(e.target.id) && e.target.hasAttribute('aria-invalid')) err(e.target.id, ''); });
+      $('pw-show').onchange = e => F.forEach(id => { $(id).type = e.target.checked ? 'text' : 'password'; });
+      m.firstElementChild.onsubmit = async e => {
+        e.preventDefault();
+        const btn = $('pw-save'); if (btn.classList.contains('is-loading')) return;
+        const cur = $('pw-cur').value, nw = $('pw-new').value, nw2 = $('pw-new2').value;
+        let first = null; const fail = (id, msg) => { err(id, msg); first = first || id; };
+        F.forEach(id => err(id, ''));
+        if (!cur) fail('pw-cur', 'Enter your current password.');
+        if (!nw) fail('pw-new', 'Enter a new password.');
+        else if (nw.length < 8 || !/\d/.test(nw) || !/[^A-Za-z0-9]/.test(nw)) fail('pw-new', 'Too weak. Use at least 8 characters, with a number and a symbol.');
+        else if (nw === cur) fail('pw-new', 'Choose a password different from your current one.');
+        if (nw && nw2 !== nw) fail('pw-new2', nw2 ? "The new passwords don't match." : 'Type the new password again.');
+        if (first) return $(first).focus();
+        btn.classList.add('is-loading');
+        const r = await Auth.changePassword(user.id, cur, nw); // checked by the database
+        btn.classList.remove('is-loading');
+        if (!r || !r.ok) {
+          const msg = (r && r.msg) || 'Could not change the password. Try again.';
+          if (/current/i.test(msg)) { err('pw-cur', msg); $('pw-cur').select(); $('pw-cur').focus(); }
+          else if (/characters/i.test(msg)) { err('pw-new', msg); $('pw-new').focus(); }
+          else toast(msg, 'danger');
+          return;
+        }
+        closeModal(m); F.forEach(id => { $(id).value = ''; });
+        toast('Password changed. Use the new one the next time you sign in.', 'success');
+      };
+    }
+    F.forEach(id => { $(id).value = ''; $(id).type = 'password'; err(id, ''); });
+    $('pw-show').checked = false; $('pw-user').value = user.username || user.email || '';
+    openModal('pw-dlg');
   }
 
   function init(moduleKey, title) {
@@ -102,7 +178,7 @@
     tb.innerHTML = `<div class="tb-left"><button class="burger" id="burger" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>${document.querySelector('main h1') ? `<span class="page-title">${esc(title)}</span>` : `<h1 class="page-title">${esc(title)}</h1>`}</div>
       <div class="tb-right"><span id="tb-extra" style="display:flex;gap:8px"></span><span class="chip">Main store · Bagumbong</span><button class="theme-btn" type="button" data-theme-toggle aria-label="Switch colour theme"><span class="ic-swap ic-moon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z"/></svg></span><span class="ic-swap ic-sun"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></span></button>
         <div class="tb-user" id="tb-user"><button type="button" class="tb-user-btn" id="tb-user-btn" aria-haspopup="true" aria-expanded="false" aria-controls="tb-menu" aria-label="Account: ${esc(Auth.fullName(user))}, ${ROLES[user.role]}"><span class="avatar" aria-hidden="true">${esc(Auth.initials(user))}</span><span><span class="tb-uname">${esc(Auth.fullName(user))}</span><span class="tb-urole">${ROLES[user.role]}</span></span></button>
-          <div class="tb-menu" id="tb-menu"><button type="button" id="tb-logout" style="color:var(--danger)">Sign out</button></div></div></div>`;
+          <div class="tb-menu" id="tb-menu"><button type="button" id="tb-pw">Change password</button><hr/><button type="button" id="tb-logout" style="color:var(--danger)">Sign out</button></div></div></div>`;
     sb.after(tb);
 
     document.getElementById('burger').onclick = () => document.body.classList.toggle('sb-open');
@@ -115,6 +191,8 @@
     });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && menu.classList.contains('open')) { setMenu(false); ub.focus(); } });
     document.getElementById('tb-logout').onclick = () => { Auth.logout(); location.href = '../login.html'; };
+    // focus goes back to the account button when the dialog closes, not to the hidden menu item
+    document.getElementById('tb-pw').onclick = () => { setMenu(false); ub.focus(); passwordDlg(user); };
     const clock = () => { const el = document.getElementById('sb-clock'); if (el) el.textContent = new Date().toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' }); };
     clock(); setInterval(clock, 15000);
 
@@ -139,7 +217,7 @@
     el.addEventListener('scroll', upd, { passive: true }); window.addEventListener('resize', upd); upd();
   }
   /* each category sits on the colour of its material (same map as the storefront) */
-  const TILES = { 1: 'steel', 2: 'pvc', 3: 'copper', 4: 'safety', 5: 'pvc', 6: 'moss', 7: 'safety', 8: 'lumber', 9: 'concrete', 10: 'clay', 11: 'steel', 12: 'lumber', 13: 'safety', 14: 'safety' };
+  const TILES = { 1: 'steel', 2: 'pvc', 3: 'copper', 4: 'safety', 5: 'pvc', 6: 'moss', 7: 'safety', 8: 'lumber', 9: 'concrete', 10: 'clay', 11: 'steel', 12: 'lumber', 13: 'safety' };
   const tileOf = id => TILES[id] || 'concrete';
   /* Live updates: the page redraws when another device changes orders, sales or stock.
      A new online order pops up a notice for staff who handle orders. */
@@ -174,6 +252,6 @@
     t.innerHTML = `<b>New order ${esc(o.ref)}</b><span>${esc(o.customer)} · ${VH.peso(o.total)} · ${o.method === 'pickup' ? 'Pickup' : 'Delivery'}</span>`;
     w.appendChild(t); setTimeout(() => t.remove(), 9000);
   }
-  document.addEventListener('vh:dberror', e => toast('Couldn\'t save to the database: ' + e.detail.message, 'danger'));
+  document.addEventListener('vh:dberror', e => toast('Couldn\'t save to the database: ' + e.detail.message, 'danger', true));
   window.Admin = { init, live, toast, openModal, closeModal, confirm: confirmDlg, topChips, setTheme, fadeRow, tileOf };
 })();

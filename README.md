@@ -25,19 +25,21 @@ Then open http://localhost:8080. The site starts at the sign-in page: customers 
 - `index.html`: entry point, redirects to sign-in
 - `login.html`: sign in, create account, guest browsing, Google/Facebook buttons (placeholders until Supabase Auth)
 - `home.html`: home page with the live estimate slip
-- `products.html`: catalog with filters, quick view and live stock
+- `products.html`: catalog with search, aisle, price and stock filters, sorting (including most bought) and live stock. The filters stay in the link, so Back, refresh or a shared link shows the same list.
+- `product.html`: one product with photos, price, stock, delivery and pickup details, its measurements, items from the same aisle and items customers bought with it
 - `estimate.html`: Estimate AI. Describe the project, give the area and budget, and optionally add blueprint and spec details. You get a priced bill of materials that you can edit and add to the cart in one click.
-- `cart.html`: cart, delivery or free store pickup, promo codes (`VREYMAR10`, `NEWCUST20`, `FREESHIP`) and checkout. Checkout has a delivery calendar with time slots and fully booked days, plus Cash on Delivery, GCash QR or Maya QR with a proof-of-payment upload. Bulk orders of ₱50k+ have a 7-day lead time.
+- `cart.html`: cart, delivery or free store pickup, promo codes (`VREYMAR10`, `NEWCUST20`, `FREESHIP`) and checkout. Checkout has a delivery calendar with time slots and fully booked days, plus Cash on Delivery, GCash QR or Maya QR with the payment's reference number (a screenshot is optional). Bulk orders of ₱50k+ have a 7-day lead time.
 - `account.html`: order tracking, cancel or reorder, replacement requests (eligibility check, quotation, wait-or-refund choice), profile and password
 - `about.html`: store info, Terms & Conditions (including what happens when an item is unavailable) and the Return & Replacement Policy
 
 **Staff portal (`admin/`)**, with access based on role
 - `index.html`: dashboard with KPIs, a 7-day sales chart, low stock, and upcoming deliveries
 - `pos.html`: point of sale with SKU entry, discounts (including Senior/PWD), cash change, e-wallet reference, hold/recall and printable receipts, plus a transactions log and CSV export
-- `inventory.html`: product and category management, stock adjustments with an audit trail, a restock list, and a stock movement history
+- `inventory.html`: product and category management, product measurements for Estimate AI (with a **Missing measurements** filter), stock adjustments with an audit trail, a restock list, and a stock movement history
 - `orders.html`: online order workflow (delivery or pickup) (pending → confirmed → preparing → out for delivery → delivered, or cancel with stock restored), a delivery schedule, and replacement handling: approve, stock check, Waiting for Stock, send when restocked, or refund
 - `reports.html`: sales and inventory reports covering revenue trend, top products, categories, payment methods and channels, a restocking report, and slow movers
 - `users.html`: staff account management (create, edit, reset password, deactivate) and a role permission matrix
+- Every staff member can change their own password from the account menu at the top right (**Change password**).
 
 ## How it fits together
 
@@ -55,6 +57,7 @@ The back end is Supabase: a hosted PostgreSQL database with an auto-generated RE
 - `vh_login`: checks a username/email and password against the stored bcrypt hash
 - `vh_create_user`, `vh_set_password`, `vh_change_password`: create accounts and change passwords, always hashing them
 - `vh_adjust_stock`: changes stock in one locked step and writes the audit log, so two tills selling at the same time can't overwrite each other
+- `vh_sold_counts`, `vh_also_bought`: best sellers and "bought together" items for the store pages. Guests and customers can't read sales, so these return totals only, never names, orders or amounts
 
 The password hash column can't be read or written through the API at all.
 
@@ -74,6 +77,19 @@ The password hash column can't be read or written through the API at all.
 - **Rules the database enforces itself:** order prices must match the catalog and the totals must add up; stock is taken by the database when an order or POS sale is saved, and put back when an order is cancelled; a GCash/Maya reference number can be used on one order only; only an admin can change roles, account status or other people's passwords; Google and Facebook sign-ins are checked with Google/Facebook before an account is opened.
 - Order and request numbers come from the database, so two customers never get the same one.
 
+**Product measurements** (`supabase/update-products.sql`)
+- Each product has a `specs` column with the measurements Estimate AI needs to turn a project into quantities:
+  - **Sizes:** length, width, height, thickness, and diameter or nominal size
+  - **Electrical:** wire size (mm²), current (A), power (W)
+  - **Per unit:** weight, volume, area covered (tiles, paint, sheets, hollow blocks), length covered (sealant), pieces per box, pack or kg
+  - an optional note
+- Inventory staff enter them under **Products & stock → Add/Edit product → Measurements**, in the unit they're used to (ft, in, mm, kg, L…). The number and unit are saved as typed. The aisle's key measurements come first; the rest are under **More measurements**.
+- The **Missing measurements** filter lists items that still lack their aisle's key measurements, and each one has a **to measure** tag that opens it at the first empty box.
+- Customers see the measurements under **Specifications** on the product page.
+- The database rejects anything else (`vh_specs_ok`): unknown measurements, wrong units, zero or negative numbers.
+- The view `product_measurements` gives every value in one standard unit (mm, kg, L, sqm…) for Estimate AI and reports.
+- `supabase/measurements.sql` fills in the starting measurements for the catalogue. Typical figures, such as paint coverage, are marked in each item's note, so staff can check them against the label.
+
 **How the website uses it** (`assets/js/store.js`)
 1. When a page opens, `VH.ready` loads the tables from Supabase. Pages wait for it before drawing.
 2. Pages read from that loaded copy.
@@ -86,12 +102,11 @@ The password hash column can't be read or written through the API at all.
 2. Open **SQL Editor → New query**, paste all of `supabase/schema.sql`, and click **Run**.
 3. Do the same with `supabase/seed.sql` to load the products, demo accounts and sample sales.
 4. Do the same with `supabase/security.sql` to turn on sessions and the access rules.
-5. Go to **Project Settings → API Keys** and copy the **Project URL** and the **publishable / anon** key into `assets/js/db-config.js`. Never use the `service_role` / secret key here.
-6. Push to GitHub. The live site now uses the database.
+5. Do the same with `supabase/update-products.sql` (product measurements, best sellers) and then `supabase/measurements.sql` (starting measurements).
+6. Go to **Project Settings → API Keys** and copy the **Project URL** and the **publishable / anon** key into `assets/js/db-config.js`. Never use the `service_role` / secret key here.
+7. Push to GitHub. The live site now uses the database.
 
-**To reset the data**, run `schema.sql`, `seed.sql` and `security.sql` again. This erases everything.
-
-**Before going live:** the prototype lets the website's public key read and write the store tables (row-level security policies `prototype access`). The next step is to move logins to Supabase Auth and limit each table by role.
+**To reset the data**, run `schema.sql`, `seed.sql`, `security.sql`, `update-products.sql` and `measurements.sql` again, in that order. This erases everything.
 
 ## Design system (Nov 2026 redesign)
 - Look: "The shelf, catalogued". Every product sits on a tile in the colour of its material (concrete, steel, PVC blue, copper, clay, safety yellow, lumber, moss). Details are in `DESIGN.md`.

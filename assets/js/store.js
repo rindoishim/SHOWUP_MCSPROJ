@@ -46,7 +46,7 @@
   const cols = s => s.split(/\s+/).filter(Boolean).map(p => { const [js, col] = p.split(':'); return [js, col || js]; });
   const TABLES = {
     [K.categories]: { table: 'categories', pk: 'id', order: 'id', cols: cols('id name icon color desc:description') },
-    [K.products]: { table: 'products', pk: 'id', order: 'id', cols: cols('id sku name catId:cat_id homeCatId:home_cat_id price cost stock threshold unit brand rating badge orig desc:description location img') },
+    [K.products]: { table: 'products', pk: 'id', order: 'id', cols: cols('id sku name catId:cat_id homeCatId:home_cat_id price cost stock threshold unit brand rating badge orig desc:description location img specs') },
     [K.users]: { table: 'users', pk: 'id', order: 'id', secret: 'password', cols: cols('id first:first_name last:last_name email username contact address city province role status createdAt:created_at picture oauth') },
     [K.orders]: { table: 'orders', pk: 'ref', order: 'placed_at.desc', cols: cols('ref userId:user_id customer phone email method address notes placedAt:placed_at items subtotal promo discount fee vat total pay payRef:pay_ref proof schedule status history payment receipt paidAt:paid_at') },
     [K.tx]: { table: 'transactions', pk: 'ref', order: 'at', cols: cols('ref at customer items subtotal discPct:disc_pct discount vat total payMethod:pay_method tendered payRef:pay_ref cashier') },
@@ -54,10 +54,13 @@
     [K.stocklog]: { table: 'stock_log', pk: null, order: 'at.desc', limit: 500, noExtra: true, noDelete: true, cols: cols('at id:product_id sku name before:qty_before after:qty_after delta reason by:done_by') }
   };
   const keyOf = (T, o) => T.pk ? String(o[T.pk]) : [o.at, o.id, o.delta, o.reason].join('|');
+  /* the columns the database really has: a column added by a newer SQL file that hasn't been run yet is skipped */
+  const liveCols = T => T.missing ? T.cols.filter(c => !T.missing.has(c[1])) : T.cols;
+  const selectOf = (T, skip) => liveCols(T).map(c => c[1]).filter(c => !(skip || []).includes(c)).concat(T.noExtra ? [] : ['extra']).join(',');
   function toRow(T, o) {
     const row = {}, extra = {};
-    const known = new Set(T.cols.map(c => c[0]));
-    T.cols.forEach(([js, col]) => { if (o[js] !== undefined) row[col] = o[js]; });
+    const known = new Set(liveCols(T).map(c => c[0]));
+    liveCols(T).forEach(([js, col]) => { if (o[js] !== undefined) row[col] = o[js]; });
     Object.keys(o).forEach(k => { if (!known.has(k) && k !== T.secret && o[k] !== undefined) extra[k] = o[k]; });
     if (!T.noExtra) row.extra = extra;
     return row;
@@ -156,10 +159,20 @@
 
   /* Load every shared table once per page */
   let SLOTS = {}; // date -> { time window -> active orders }, from the database (customers can't see others' orders)
+  let SOLD = null; // product id -> { all, month } units sold, from the database (only staff can read the sales themselves)
   async function load() {
-    await Promise.all([rpc('vh_slot_load', {}).then(x => { SLOTS = x || {}; }), ...Object.entries(TABLES).map(async ([key, T]) => {
-      const select = T.cols.map(c => c[1]).concat(T.noExtra ? [] : ['extra']).join(',');
-      const rows = await api(T.table + '?select=' + select + '&order=' + T.order + (T.limit ? '&limit=' + T.limit : ''));
+    await Promise.all([rpc('vh_slot_load', {}).then(x => { SLOTS = x || {}; }),
+      rpc('vh_sold_counts', {}).then(x => { SOLD = x || {}; }, e => console.warn('Best-seller totals unavailable (run the newest SQL file in the supabase folder):', e.message)), ...Object.entries(TABLES).map(async ([key, T]) => {
+      let rows;
+      for (let tries = 0; ; tries++) {
+        try { rows = await api(T.table + '?select=' + selectOf(T) + '&order=' + T.order + (T.limit ? '&limit=' + T.limit : '')); break; }
+        catch (e) {
+          const m = /column \w+\.(\w+) does not exist/.exec(e.message || '');
+          if (!m || tries > 4 || !T.cols.some(c => c[1] === m[1])) throw e;
+          (T.missing = T.missing || new Set()).add(m[1]);
+          console.warn('The database has no "' + T.table + '.' + m[1] + '" column yet: run the newest SQL file in the supabase folder. Until then that field is kept in "extra".');
+        }
+      }
       const list = rows.map(r => fromRow(T, r));
       MEM[key] = JSON.stringify(list);
       SNAP[key] = new Map(list.map(o => [keyOf(T, o), JSON.stringify(o)]));
@@ -200,15 +213,14 @@
   let writes = 0;
   async function refreshTable(key) {
     const T = TABLES[key]; const skip = LIGHT_SKIP[T.table] || [];
-    const light = T.cols.map(c => c[1]).filter(c => !skip.includes(c));
-    if (!T.noExtra) light.push('extra');
+    const light = selectOf(T, skip).split(',');
     const tail = '&order=' + T.order + (T.limit ? '&limit=' + T.limit : '');
     const before = writes;
     const rows = await api(T.table + '?select=' + light.join(',') + tail);
     const local = new Map(JSON.parse(MEM[key] || '[]').map(o => [String(o[T.pk]), toRow(T, o)]));
     const changed = rows.length !== local.size || rows.some(r => { const l = local.get(String(r[T.cols.find(c => c[0] === T.pk)[1]])); return !l || light.some(c => !sameVal(r[c], l[c])); });
     if (!changed) return null;
-    const full = skip.length ? await api(T.table + '?select=' + T.cols.map(c => c[1]).concat(T.noExtra ? [] : ['extra']).join(',') + tail) : rows;
+    const full = skip.length ? await api(T.table + '?select=' + selectOf(T) + tail) : rows;
     if (writes !== before || pending > 0) return null; // a save of ours is on its way: check again next round
     const list = full.map(r => fromRow(T, r));
     const added = list.filter(o => !local.has(String(o[T.pk]))).map(o => o[T.pk]);
@@ -251,6 +263,20 @@
   /* ---------- formatting ---------- */
   const peso = n => '₱' + Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const pesoShort = n => '₱' + Math.round(Number(n || 0)).toLocaleString('en-PH');
+  /* a count with its unit, as people say it: "1 pc", "3 pcs", "1 bag", "12 bags", "2 boxes", "2.5 kg".
+     Measures (kg, m, gal, cu.m...) never change; counted units (bag, sheet, set...) take an "s" past one. */
+  const UNIT_FORMS = { pc: ['pc', 'pcs'], pcs: ['pc', 'pcs'], box: ['box', 'boxes'], pouch: ['pouch', 'pouches'], piece: ['piece', 'pieces'] };
+  const MEASURE_UNIT = /^(kg|g|mg|m|cm|mm|km|ft|in|l|ml|gal|lb|oz|sqm|sqft|cu\.?\s?m|cu\.?\s?ft|ton|bd\.?\s?ft)$/i;
+  /* the unit word alone, for layouts that print the number apart: unitFor(3, 'bag') -> "bags" */
+  function unitFor(n, unit) {
+    const u = String(unit == null ? '' : unit).trim(), one = Math.abs(Number(n)) === 1;
+    if (!u) return '';
+    const k = u.toLowerCase();
+    if (UNIT_FORMS[k]) return UNIT_FORMS[k][one ? 0 : 1];
+    if (one || MEASURE_UNIT.test(u) || /s$/i.test(u) || u.includes(' ') || u.includes('.')) return u;
+    return u + (/(x|ch|sh)$/i.test(u) ? 'es' : 's');
+  }
+  const qtyUnit = (n, unit) => { const w = unitFor(n, unit); return w ? n + ' ' + w : String(n); };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtDate = d => new Date(d).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
   const fmtDateTime = d => new Date(d).toLocaleString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -283,9 +309,21 @@
 
   const PROMOS = {
     VREYMAR10: { pct: 10, label: '10% off your order' },
-    NEWCUST20: { pct: 20, label: '20% off for new customers' },
+    NEWCUST20: { pct: 20, label: '20% off for new customers', firstOrder: true },
     FREESHIP: { pct: 0, freeShip: true, label: 'Free delivery' }
   };
+
+  /* why a code can't be used right now, or '' if it can. NEWCUST20 is for an account's first order:
+     a signed-in customer with an order that went through (not cancelled, not left unpaid) can't use it again.
+     Guests find out when they sign in to check out. */
+  function promoProblem(code) {
+    const p = PROMOS[code]; if (!p) return 'That code is invalid or expired.';
+    if (p.firstOrder) {
+      const u = Auth.current();
+      if (u && Orders.byUser(u.id).some(o => o.status !== 'cancelled' && o.status !== 'unpaid')) return code + ' is for your first order only.';
+    }
+    return '';
+  }
 
   const ROLES = {
     CUSTOMER: 'Customer',
@@ -304,8 +342,6 @@
 
   /* ---------- seed data ---------- */
   const SEED_CATEGORIES = [
-    // temporary shelf for the items added from the store's list and photos; each one keeps homeCatId (its real aisle)
-    { id: 14, name: 'Currently', icon: '', color: 'yellow', desc: 'Newly added items, before they are sorted into their aisles' },
     { id: 1, name: 'Fasteners', icon: '', color: 'yellow', desc: 'Bolts, nuts, screws, nails & anchors' },
     { id: 2, name: 'Power Tools', icon: '', color: 'blue', desc: 'Drills, grinders, saws' },
     { id: 3, name: 'Hand Tools', icon: '', color: 'green', desc: 'Hammers, wrenches, trowels' },
@@ -508,9 +544,8 @@
     [182, 'MD-013', 'Tongue and Groove Board Moulding 8ft', 8, 160, 104.0, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
     [183, 'MD-014', 'V-Cut Board Moulding 8ft', 8, 160, 104.0, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.']
   ];
-  const NEW_FROM = 75; // items from id 75 on sit in "Currently" for now
   const SEED_PRODUCTS = P.map(r => ({
-    id: r[0], sku: r[1], name: r[2], catId: r[0] >= NEW_FROM ? 14 : r[3], homeCatId: r[3], price: r[4], cost: r[5], stock: r[6], threshold: r[7],
+    id: r[0], sku: r[1], name: r[2], catId: r[3], homeCatId: r[3], price: r[4], cost: r[5], stock: r[6], threshold: r[7],
     unit: r[8], brand: r[9], rating: r[10], badge: r[11], orig: r[12], desc: r[13],
     location: 'Aisle ' + (((r[3] - 1) % 8) + 1) + '-' + 'ABCD'[r[0] % 4], img: ''
   }));
@@ -606,6 +641,89 @@
   }
 
   /* ---------- catalog ---------- */
+  /* ---------- product measurements (specs) ----------
+     Everything Estimate AI needs to turn a project into quantities: sizes, what one unit weighs, holds or covers,
+     and how many pieces come in it. Saved on the product as { length: { v: 8, u: 'ft' }, ..., note: '...' }:
+     the number and unit staff typed, so it reads back the same. base() converts to one standard unit for sums.
+     The database checks the same rules (vh_specs_ok in supabase/update-products.sql). */
+  const SPEC_UNITS = {
+    len: [['mm', 1], ['cm', 10], ['m', 1000], ['in', 25.4], ['ft', 304.8]],          // -> mm
+    run: [['m', 1], ['ft', 0.3048]],                                                  // -> m
+    section: [['mm²', 1]],                                                            // -> mm²
+    mass: [['kg', 1], ['g', 0.001]],                                                  // -> kg
+    vol: [['L', 1], ['mL', 0.001], ['cu.m', 1000]],                                   // -> L
+    area: [['sqm', 1], ['sqft', 0.09290304]],                                         // -> sqm
+    count: [['pcs', 1]], amp: [['A', 1]], watt: [['W', 1]]
+  };
+  const SPEC_FIELDS = [
+    { key: 'length', label: 'Length', kind: 'len', help: 'Piece or roll length: 6 m rebar, 8 ft lumber, 150 m wire' },
+    { key: 'width', label: 'Width', kind: 'len', help: 'Plywood 4 ft, tile 60 cm, roofing sheet width' },
+    { key: 'height', label: 'Height', kind: 'len', help: 'Doors, hollow-block face (8 in)' },
+    { key: 'thickness', label: 'Thickness', kind: 'len', help: 'Boards, tiles, sheets, hollow-block wall (4 in)' },
+    { key: 'diameter', label: 'Diameter or nominal size', kind: 'len', help: 'Rebar 10 mm, pipe 1/2 in = 0.5 in, bolt M12 = 12 mm' },
+    { key: 'section', label: 'Wire size', kind: 'section', help: 'Cross-section of electrical wire: 2.0, 3.5, 5.5 mm²' },
+    { key: 'weight', label: 'Weight per unit', kind: 'mass', help: 'Cement bag 40 kg, tile adhesive 25 kg' },
+    { key: 'volume', label: 'Volume per unit', kind: 'vol', help: 'Paint 4 L, sealant 300 mL, sand 1 cu.m' },
+    { key: 'coverage', label: 'Area covered per unit', kind: 'area', help: 'One box of tiles, one can of paint for one coat, one sheet, one hollow block' },
+    { key: 'run', label: 'Length covered per unit', kind: 'run', help: 'Sealant bead per tube, tape per roll' },
+    { key: 'pack', label: 'Pieces per unit', kind: 'count', help: 'Pieces in one box, pack, bundle or kg' },
+    { key: 'current', label: 'Current rating', kind: 'amp', help: 'Breakers and outlets: 20 A' },
+    { key: 'power', label: 'Power', kind: 'watt', help: 'Bulbs, fixtures and tools: 9 W' }
+  ];
+  /* the measurements that matter most for each aisle, shown first when staff list an item */
+  const SPEC_FOR_CAT = {
+    1: ['length', 'diameter', 'pack', 'weight'], 2: ['power'], 4: ['length', 'section', 'current', 'power'], 5: ['diameter', 'length'],
+    6: ['volume', 'coverage'], 8: ['length', 'width', 'thickness', 'coverage'],
+    9: ['length', 'width', 'height', 'thickness', 'diameter', 'weight', 'volume', 'coverage'],
+    10: ['length', 'width', 'thickness', 'pack', 'coverage', 'weight'], 11: ['length', 'width', 'thickness', 'coverage'],
+    12: ['height', 'width', 'thickness'], 13: ['volume', 'weight', 'coverage', 'run']
+  };
+  const SPEC_MAX = 100000;
+  const num = v => +(+v).toFixed(3);
+  const Specs = {
+    fields: SPEC_FIELDS,
+    field: key => SPEC_FIELDS.find(f => f.key === key),
+    units: key => { const f = Specs.field(key); return f ? SPEC_UNITS[f.kind].map(u => u[0]) : []; },
+    baseUnit: key => { const f = Specs.field(key); return f ? SPEC_UNITS[f.kind][0][0] : ''; },
+    suggested: catId => SPEC_FOR_CAT[catId] || [],
+    /* value in the standard unit (mm, m, mm², kg, L, sqm, pcs, A, W), or null */
+    base(specs, key) {
+      const f = Specs.field(key), e = specs && specs[key]; if (!f || !e) return null;
+      const u = SPEC_UNITS[f.kind].find(x => x[0] === e.u);
+      return u && +e.v > 0 ? +e.v * u[1] : null;
+    },
+    text(specs, key) {
+      const e = specs && specs[key], f = Specs.field(key); if (!e || !f) return '';
+      let t = num(e.v) + ' ' + e.u;
+      if (f.kind === 'len' && (e.u === 'in' || e.u === 'ft')) { const mm = Specs.base(specs, key); const r2 = x => +x.toFixed(2); t += ' (' + (mm >= 1000 ? r2(mm / 1000) + ' m' : mm >= 100 ? r2(mm / 10) + ' cm' : r2(mm) + ' mm') + ')'; }
+      if (f.kind === 'area' && e.u === 'sqft') t += ' (' + +Specs.base(specs, key).toFixed(2) + ' sqm)';
+      return t;
+    },
+    /* [{ key, label, text }] for every measurement the product has, in the standard order */
+    list: p => SPEC_FIELDS.filter(f => p && p.specs && p.specs[f.key]).map(f => ({ key: f.key, label: f.label, text: Specs.text(p.specs, f.key) })),
+    count: p => Specs.list(p).length,
+    /* the aisle's key measurements this product still lacks */
+    missing: p => Specs.suggested(p && p.catId).filter(k => !(p.specs && p.specs[k])),
+    /* check what staff typed: { ok, specs, errors: { key: message } }. Blank fields are simply left out. */
+    clean(raw) {
+      const specs = {}, errors = {};
+      SPEC_FIELDS.forEach(f => {
+        const e = raw && raw[f.key]; if (!e || e.v === '' || e.v === null || e.v === undefined) return;
+        const v = Number(e.v), u = e.u || SPEC_UNITS[f.kind][0][0];
+        /* checked after rounding to 3 decimals, as saved, so the database check (above 0, below 100,000) always agrees */
+        const r = isFinite(v) ? num(v) : NaN;
+        if (!isFinite(v) || v <= 0) errors[f.key] = f.label + ' must be a number above 0.';
+        else if (r <= 0) errors[f.key] = f.label + ' is too small: enter 0.001 or more, or pick a smaller unit.';
+        else if (r >= SPEC_MAX) errors[f.key] = f.label + ' is too large: pick a bigger unit.';
+        else if (!SPEC_UNITS[f.kind].some(x => x[0] === u)) errors[f.key] = 'Pick a unit for ' + f.label.toLowerCase() + '.';
+        else specs[f.key] = { v: r, u };
+      });
+      const note = String((raw && raw.note) || '').trim();
+      if (note.length > 200) errors.note = 'Keep the note under 200 characters.'; else if (note) specs.note = note;
+      return { ok: !Object.keys(errors).length, specs, errors };
+    }
+  };
+
   const Catalog = {
     categories: () => read(K.categories, []),
     saveCategories: c => write(K.categories, c),
@@ -614,6 +732,26 @@
     product: id => Catalog.products().find(p => p.id === Number(id)),
     bySku: sku => Catalog.products().find(p => p.sku === sku),
     category: id => Catalog.categories().find(c => c.id === Number(id)) || { id: 0, name: 'Uncategorized', icon: '', color: 'gray' },
+    /* units sold: { id: { all, month } } (month = last 30 days). Online it comes from the database's totals,
+       which everyone may read; offline, or for staff before those totals exist, from the sales this account can see. */
+    soldCounts() {
+      if (SOLD) return SOLD;
+      const u = Auth.current();
+      if (ONLINE && !(u && u.role !== 'CUSTOMER')) return {}; // a customer only sees their own orders: no fair totals to show
+      const since = Date.now() - 30 * 864e5, out = {};
+      Reports.sales().forEach(s => s.items.forEach(i => { const o = out[i.id] = out[i.id] || { all: 0, month: 0 }; o.all += +i.qty || 0; if (new Date(s.at) >= since) o.month += +i.qty || 0; }));
+      return out;
+    },
+    sold: id => { const c = Catalog.soldCounts()[id]; return c ? +c.all || 0 : 0; },
+    soldMonth: id => { const c = Catalog.soldCounts()[id]; return c ? +c.month || 0 : 0; },
+    /* items most often bought together with this one: [{ id, times }] */
+    async alsoBought(id, n) {
+      id = Number(id); n = n || 6;
+      if (ONLINE) { try { return (await rpc('vh_also_bought', { pid: id, n })) || []; } catch (e) { const u = Auth.current(); if (!(u && u.role !== 'CUSTOMER')) return []; } }
+      const t = {};
+      Reports.sales().forEach(s => { if (s.items.some(i => i.id === id)) s.items.forEach(i => { if (i.id !== id) t[i.id] = (t[i.id] || 0) + 1; }); });
+      return Object.entries(t).map(([k, v]) => ({ id: +k, times: v })).sort((a, b) => b.times - a.times || a.id - b.id).slice(0, n);
+    },
     stockStatus(p) {
       if (p.stock <= 0) return { key: 'out', label: 'Out of stock' };
       if (p.stock <= p.threshold) return { key: 'low', label: 'Low stock' };
@@ -806,7 +944,7 @@
     totals(promoCode, method) {
       const lines = Cart.lines();
       const subtotal = lines.reduce((a, l) => a + l.line, 0);
-      const promo = promoCode && PROMOS[promoCode] ? PROMOS[promoCode] : null;
+      const promo = promoCode && PROMOS[promoCode] && !promoProblem(promoCode) ? PROMOS[promoCode] : null;
       const discount = promo ? subtotal * promo.pct / 100 : 0;
       const after = subtotal - discount;
       const fee = !lines.length || method === 'pickup' || (promo && promo.freeShip) || subtotal >= RULES.FREE_DELIVERY_MIN ? 0 : RULES.DELIVERY_FEE;
@@ -859,7 +997,7 @@
       const method = data.method === 'pickup' ? 'pickup' : 'delivery';
       const t = Cart.totals(data.promoCode, method);
       if (!t.lines.length) return { ok: false, msg: 'Your cart is empty.' };
-      for (const l of t.lines) { if (l.qty > l.stock) return { ok: false, msg: `Only ${l.stock} ${l.unit} of ${l.name} left in stock.` }; }
+      for (const l of t.lines) { if (l.qty > l.stock) return { ok: false, msg: `Only ${qtyUnit(l.stock, l.unit)} of ${l.name} left in stock.` }; }
       const now = new Date().toISOString();
       let ref;
       if (ONLINE) {
@@ -1074,8 +1212,8 @@
 
   global.VH = {
     ready, online: ONLINE, pendingSaves: () => pending, flush: () => queue, watch,
-    K, RULES, PROMOS, ROLES, ACCESS, CAT_COLORS, ORDER_FLOW, ORDER_LABEL, PAY_LABEL, TIME_SLOTS, PICKUP_SLOTS, statusLabel,
-    read, write, seed, peso, pesoShort, esc, fmtDate, fmtDateTime, fmtLongDate, daysAgo, downloadCSV,
-    Catalog, Auth, Cart, Orders, Sales, Replacements, Reports
+    K, RULES, PROMOS, promoProblem, ROLES, ACCESS, CAT_COLORS, ORDER_FLOW, ORDER_LABEL, PAY_LABEL, TIME_SLOTS, PICKUP_SLOTS, statusLabel,
+    read, write, seed, peso, pesoShort, qtyUnit, unitFor, esc, fmtDate, fmtDateTime, fmtLongDate, daysAgo, downloadCSV,
+    Catalog, Specs, Auth, Cart, Orders, Sales, Replacements, Reports
   };
 })(window);

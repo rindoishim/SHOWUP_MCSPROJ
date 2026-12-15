@@ -11,9 +11,11 @@
 <link rel="stylesheet" href="../assets/css/admin.css"/>
 <style>
 .stfilter{display:flex;gap:6px;flex-wrap:wrap}
-.stfilter button{padding:7px 13px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--paper);font-size:12.5px;font-weight:700;color:var(--text-muted);cursor:pointer}
+/* status filters: same pills as the POS category row */
+.stfilter button{height:34px;padding:0 14px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--paper);font-size:13px;font-weight:500;color:var(--ink-2);cursor:pointer;white-space:nowrap;transition:background-color .15s,color .15s}
+.stfilter button:hover{background:var(--hover);color:var(--ink)}
 .stfilter button.on{background:var(--fill);border-color:transparent;color:var(--on-fill)}
-.stfilter button span{opacity:.7;margin-left:3px}
+.stfilter button span{opacity:.7;margin-left:4px;font-variant-numeric:tabular-nums}
 .od-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
 .od-box{background:var(--secondary);border-radius:var(--r-md);padding:12px 14px;font-size:13px}
 .od-box small{display:block;font-size:11.5px;font-weight:600;color:var(--text-muted);margin-bottom:4px}
@@ -105,7 +107,8 @@ VH.ready.then(function(){
   const {Orders, Replacements, Catalog, Auth, ORDER_FLOW, ORDER_LABEL, PAY_LABEL, statusLabel, peso, pesoShort, esc, fmtDate, fmtDateTime, fmtLongDate, downloadCSV} = VH;
   const $ = id => document.getElementById(id);
   const me = Auth.fullName(user);
-  const SB = {unpaid:'b-gray',pending:'b-yellow',confirmed:'b-blue',preparing:'b-indigo',out:'b-orange',delivered:'b-green',cancelled:'b-gray'};
+  // same colours as the customer's order list: preparing and out for delivery are purple, so "pending" (yellow) stands out
+  const SB = {unpaid:'b-gray',pending:'b-yellow',confirmed:'b-blue',preparing:'b-purple',out:'b-purple',delivered:'b-green',cancelled:'b-gray'};
   const NEXT_LABEL = {pending:'Confirm order',confirmed:'Start preparing',preparing:'Mark out for delivery',out:'Mark completed'};
   let stf = 'active', rf = 'all', current = null, repAction = null;
 
@@ -126,7 +129,7 @@ VH.ready.then(function(){
       <div class="stat red"><div class="stat-l">Open replacements</div><div class="stat-v">${reps.filter(r=>['pending','waiting','processing','refunding'].includes(r.status)).length}</div></div>`;
     const rp = reps.filter(r=>r.status==='pending').length; $('rep-cnt').textContent=rp||''; $('rep-cnt').style.display=rp?'':'none';
     const F = [['active','Active'],['pending','Pending'],['confirmed','Confirmed'],['preparing','Preparing'],['out','Out for delivery'],['delivered','Delivered'],['cancelled','Cancelled'],['all','All']];
-    $('stf').innerHTML = F.map(([k,l])=>`<button data-f="${k}" class="${stf===k?'on':''}">${l}<span>${k==='all'?o.length:k==='active'?o.filter(x=>!['delivered','cancelled'].includes(x.status)).length:c(k)}</span></button>`).join('');
+    $('stf').innerHTML = F.map(([k,l])=>`<button type="button" data-f="${k}" class="${stf===k?'on':''}" aria-pressed="${stf===k}">${l}<span>${k==='all'?o.length:k==='active'?o.filter(x=>!['delivered','cancelled'].includes(x.status)).length:c(k)}</span></button>`).join('');
   }
 
   function filtered(){
@@ -192,7 +195,7 @@ VH.ready.then(function(){
         <div class="od-box"><small>Payment</small>${payBox(o)}</div>
       </div>
       <table style="margin-bottom:12px"><thead><tr><th>Item</th><th>Qty</th><th class="r">Price</th><th class="r">Amount</th></tr></thead><tbody>
-        ${o.items.map(i=>`<tr><td><b>${esc(i.name)}</b> <code>${esc(i.sku)}</code></td><td>${i.qty} ${esc(i.unit||'')}</td><td class="r">${peso(i.price)}</td><td class="r"><b>${peso(i.price*i.qty)}</b></td></tr>`).join('')}
+        ${o.items.map(i=>`<tr><td><b>${esc(i.name)}</b> <code>${esc(i.sku)}</code></td><td>${i.qty} ${esc(VH.unitFor(i.qty, i.unit))}</td><td class="r">${peso(i.price)}</td><td class="r"><b>${peso(i.price*i.qty)}</b></td></tr>`).join('')}
         <tr><td colspan="3" class="r muted">Subtotal</td><td class="r">${peso(o.subtotal)}</td></tr>
         ${o.discount?`<tr><td colspan="3" class="r muted">Promo ${esc(o.promo||'')}</td><td class="r" style="color:var(--danger)">-${peso(o.discount)}</td></tr>`:''}
         <tr><td colspan="3" class="r muted">Delivery</td><td class="r">${o.fee?peso(o.fee):'FREE'}</td></tr>
@@ -230,10 +233,10 @@ VH.ready.then(function(){
   $('deliv').onclick = e=>{ const b=e.target.closest('[data-open]'); if(b) openOrder(b.dataset.open); };
 
   /* replacements, Final Defense Fig. 7.5: review -> approve/reject -> stock check -> process or Waiting for Stock */
-  const RB = {pending:'b-yellow',rejected:'b-red',waiting:'b-orange',processing:'b-blue',refunding:'b-indigo',completed:'b-green'};
+  const RB = {pending:'b-yellow',rejected:'b-red',waiting:'b-yellow',processing:'b-blue',refunding:'b-blue',completed:'b-green'};
   function renderReps(){
     const all = Replacements.all();
-    $('rf').innerHTML = [['pending','Pending review'],['waiting','Waiting for stock'],['processing','Being prepared'],['refunding','Refunding'],['completed','Completed'],['rejected','Rejected'],['all','All']].map(([k,l])=>`<button data-r="${k}" class="${rf===k?'on':''}">${l}<span>${k==='all'?all.length:all.filter(r=>r.status===k).length}</span></button>`).join('');
+    $('rf').innerHTML = [['pending','Pending review'],['waiting','Waiting for stock'],['processing','Being prepared'],['refunding','Refunding'],['completed','Completed'],['rejected','Rejected'],['all','All']].map(([k,l])=>`<button type="button" data-r="${k}" class="${rf===k?'on':''}" aria-pressed="${rf===k}">${l}<span>${k==='all'?all.length:all.filter(r=>r.status===k).length}</span></button>`).join('');
     const l = all.filter(r=>rf==='all'||r.status===rf);
     $('reps').innerHTML = l.length ? l.map(r=>{
       const p = Catalog.product(r.itemId); const stock = p ? p.stock : 0;

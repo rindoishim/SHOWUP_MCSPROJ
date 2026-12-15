@@ -95,7 +95,10 @@
 .missing{background:var(--warn-tint);border-radius:var(--r-md);padding:14px 16px;margin:6px 0 14px;font-size:15px;line-height:1.5}
 .missing:empty{display:none}
 .missing b{display:block;margin-bottom:2px;font-weight:600}
-#generate:disabled{opacity:1;background:var(--hover-2);color:var(--muted);box-shadow:none;cursor:not-allowed}
+/* aria-disabled, not disabled: the button still takes a click, then points at what's missing */
+#generate[aria-disabled="true"]{opacity:1;background:var(--hover-2);color:var(--muted);box-shadow:none;cursor:not-allowed}
+.row-total button{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.row-total button svg{width:14px;height:14px}
 
 /* ── LOADING ── */
 #loading{display:none;margin-top:var(--nav-h);min-height:calc(100vh - var(--nav-h));min-height:calc(100dvh - var(--nav-h));flex-direction:column;align-items:center;justify-content:center;padding:40px;text-align:center}
@@ -112,7 +115,7 @@
 /* ── RESULTS ── */
 #results{display:none}
 .res-head{margin:calc(var(--nav-h) + 12px) 12px 0;background:var(--field);border-radius:var(--r-xl);padding:clamp(36px,4vw,56px) 0}
-#crumb-back{display:inline-flex!important;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:var(--r-pill);background:var(--field-2);color:#fff!important;font-weight:500!important;font-size:14px;margin-bottom:22px!important}
+#crumb-back{display:inline-flex!important;align-items:center;gap:6px;height:34px;padding:0 14px 0 8px;border-radius:var(--r-pill);background:var(--field-2);color:#fff!important;font-weight:500!important;font-size:14px;margin-bottom:22px!important}
 .res-title{font-size:clamp(40px,5vw,76px);font-weight:600;color:#fff;margin-bottom:16px;line-height:1;letter-spacing:-.05em}
 .tags{display:flex;gap:6px;flex-wrap:wrap}
 .tag{font-size:13px;font-weight:500;height:30px;display:inline-flex;align-items:center;padding:0 12px;border-radius:var(--r-pill);background:var(--field-2);color:oklch(100% 0 0 / .82)}
@@ -212,7 +215,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
   <div class="est-left">
     <h1 class="est-title">Estimate <span>AI</span></h1>
     <p class="est-desc">Estimate AI lists the materials you need with quantities and current Vreymar prices, ready to add to your cart.</p>
-    <div class="est-note"><b>Why we ask for your plan</b><p>A floor plan tells us how many walls, doors and fixtures your project really has, so quantities are counted instead of guessed. Our staff also check your plan against the list before your order is prepared.</p></div>
+    <div class="est-note"><b>Why we ask for your plan</b><p>Estimate AI counts from your description, area and site details. It can't read the drawing itself yet, so bring your plan when you order or visit and our staff can check the quantities with you.</p></div>
     <ol class="wiz-steps" aria-label="Estimate steps">
       <li id="ws-1" class="on"><b>Your project</b><span>What, how big, what budget</span></li>
       <li id="ws-2"><b>Plan and site details</b><span>Blueprint, site and scope</span></li>
@@ -343,7 +346,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
     </details>
 
     <div class="missing" id="missing" aria-live="polite"></div>
-    <button class="btn btn-accent btn-block" id="generate" style="min-height:58px;font-size:18px">Generate my material list</button>
+    <button class="btn btn-accent btn-block" id="generate" style="min-height:58px;font-size:18px" aria-describedby="missing">Generate my material list</button>
   </div>
   </div>
 </section>
@@ -359,7 +362,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
 <!-- RESULTS -->
 <section id="results">
   <div class="res-head"><div class="container">
-    <a href="#" id="crumb-back">← Change plan or site details</a>
+    <a href="#" id="crumb-back"><span class="chev" style="transform:rotate(90deg)"></span><span id="crumb-t">Change plan or site details</span></a>
     <div class="res-title" id="r-title">Estimate</div>
     <div class="tags"><span class="tag" id="r-area"></span><span class="tag" id="r-budget"></span><span class="tag" id="r-plan"></span><span class="tag" id="r-site"></span></div>
     <div class="res-prompt" id="r-prompt"></div>
@@ -396,13 +399,28 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
 <script src="assets/js/site.js"></script>
 <script src="assets/js/estimator.js"></script>
 <script>
+/* a link from the home page's estimate slip (?q=…&sqm=…) fills step 1 before the catalog loads, so the page doesn't change under you */
+(function(){
+  const P = new URLSearchParams(location.search), $ = id => document.getElementById(id);
+  if(P.get('q')) $('prompt').value = P.get('q');
+  if(P.get('sqm')) $('sqm').value = P.get('sqm');
+  if(P.get('go')==='1' && P.get('q')) $('step-1').hidden = true; // it goes straight on to step 2 once loaded
+})();
 VH.ready.then(function(){
   const {Catalog, CAT_COLORS, peso, pesoShort, esc} = VH;
   const $ = id => document.getElementById(id);
   const BUD = {eco:'Economy',mid:'Mid-range',pre:'Premium'};
+  /* house voice is sentence case ("Restroom build", not "Restroom Build") */
+  const sentence = s => s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : '';
+  /* only real examples get "Example:" ("Use the sloped roof surface area" is advice, not an example) */
+  const hintText = h => /^(A |\d)/.test(h) ? 'Example: ' + h.replace(/^A /, 'a ') : h;
+  /* view switches jump straight to the top (the page scrolls smoothly by default) */
+  const toTop = () => window.scrollTo({top:0, behavior:'instant'});
   let budget = 'mid', spec = null, result = null, lastPrompt = '';
   /* project size: 'area' (rooms, walls, roofs in sqm) or 'small' (furniture and single items in cm) */
   let mode = 'area', modeTouched = false;
+  let s2Type = null; // the kind of project step 2 was last filled in for
+  let scopeFree = false; // true for roofing and floor tiling: their list doesn't depend on "What should the list cover?"
   const SMALL_WORDS = /\b(table|mesa|desk|shelf|shelves|bookshelf|bookcase|estante|bench|bangko|stool|chair|upuan|cabinet|cupboard|aparador|drawer|wardrobe|rack|furniture|birdhouse|planter box|dog house)\b/;
   function setMode(m, byUser){
     mode = m; if(byUser) modeTouched = true;
@@ -428,16 +446,16 @@ VH.ready.then(function(){
     if(!modeTouched && mode==='area' && SMALL_WORDS.test(p.toLowerCase()) && !/kitchen|restroom|bathroom|room\b/.test(p.toLowerCase())) return setMode('small');
     if(mode==='small'){
       const T = Estimator.TYPES[Estimator.detectSmall(p)];
-      $('detected').innerHTML = p ? `Looks like: <b>${T.title}</b>` : '';
-      $('dim-hint').textContent = 'Example: ' + T.hint;
+      $('detected').innerHTML = p ? `Looks like: <b>${esc(sentence(T.title))}</b>` : '';
+      $('dim-hint').textContent = hintText(T.hint);
       ['d-l','d-w','d-h'].forEach((id,i)=>$(id).placeholder = T.size[i]);
       return;
     }
     if(!p){ $('detected').innerHTML=''; return; }
     const t = Estimator.detectType(p, {}); const T = Estimator.TYPES[t];
-    $('detected').innerHTML = `Looks like: <b>${T.title}</b>`;
+    $('detected').innerHTML = `Looks like: <b>${esc(sentence(T.title))}</b>`;
     $('area-label').textContent = 'Total ' + T.areaLabel.toLowerCase();
-    $('area-hint').textContent = 'Example: ' + T.hint;
+    $('area-hint').textContent = hintText(T.hint);
     const a = Estimator.areaFromPrompt(p); if(a) $('sqm').value = a;
   }
   $('prompt').addEventListener('input', updateDetected);
@@ -449,7 +467,7 @@ VH.ready.then(function(){
   function goStep(n){
     $('step-1').hidden = n!==1; $('step-2').hidden = n!==2;
     $('ws-1').className = n===1?'on':'done'; $('ws-2').className = n===2?'on':(n>2?'done':'');
-    window.scrollTo({top:0});
+    toTop();
     const first = n===1 ? $('prompt') : $('back-1'); if(first) first.focus({preventScroll:true});
   }
   function step1Errors(){
@@ -463,11 +481,12 @@ VH.ready.then(function(){
     const err = step1Errors();
     if(err.length){ UI.toast(err[0][1],'warn'); $(err[0][0]).focus(); return; }
     if(mode==='small'){
-      const t = Estimator.detectSmall($('prompt').value);
-      if(!document.querySelector('#sp-inc-s input:checked')){
-        const inc = (spec && spec.small && spec.includes) || Estimator.INCLUDE_DEFAULTS[t];
+      const t = Estimator.detectSmall($('prompt').value), changed = s2Type && s2Type!==t;
+      if(!document.querySelector('#sp-inc-s input:checked') || changed){
+        const inc = (!changed && spec && spec.small && spec.includes) || Estimator.INCLUDE_DEFAULTS[t];
         document.querySelectorAll('#sp-inc-s input').forEach(c=>c.checked = inc.includes(c.value));
       }
+      s2Type = t; scopeFree = false; $('sp-inc').closest('.fg').hidden = false;
       $('s2-title').textContent = 'Add a sketch and what to include';
       $('s2-sub').textContent = 'For: “'+$('prompt').value.trim()+'” · '+sizeText(dims())+' · '+BUD[budget]+'.';
       $('bp-l').textContent = 'Sketch, photo or cut list (optional)';
@@ -475,16 +494,25 @@ VH.ready.then(function(){
     }
     $('s2-title').textContent = 'Upload your plan and site details';
     $('bp-l').textContent = 'Floor plan or blueprint';
-    // pre-select the scope this kind of project usually needs (only the first time)
-    const t = Estimator.detectType($('prompt').value, {});
-    if(!document.querySelector('#sp-inc input:checked')){
-      const inc = (spec && spec.includes) || Estimator.INCLUDE_DEFAULTS[t];
+    // pre-select the scope this kind of project usually needs (the first time, and again when the project changes)
+    const t = Estimator.detectType($('prompt').value, {}), changed = s2Type && s2Type!==t;
+    /* a roof or a floor list is the same whatever is ticked here, so don't make people pick an unrelated item */
+    scopeFree = !Estimator.INCLUDE_DEFAULTS[t].length; $('sp-inc').closest('.fg').hidden = scopeFree;
+    if(!document.querySelector('#sp-inc input:checked') || changed){
+      const inc = (!changed && spec && spec.includes) || Estimator.INCLUDE_DEFAULTS[t];
       document.querySelectorAll('#sp-inc input').forEach(c=>c.checked = inc.includes(c.value));
     }
     const roomGuess = {restroom:'Restroom / bathroom', kitchen:'Kitchen', fence:'Outdoor / perimeter', roofing:'Roof'}[t];
-    if(roomGuess && !$('sp-room').value) $('sp-room').value = roomGuess;
     const typeGuess = {fence:'Perimeter fence / wall', roofing:'Roof replacement', flooring:'Flooring installation only'}[t];
+    /* room and construction type outrank the description when the list is made, so a new kind of project
+       must not keep the last one's ("Restroom / bathroom" would turn a bedroom estimate into a restroom) */
+    if(changed){
+      $('sp-room').value = roomGuess || '';
+      if(typeGuess || /fence|roof|flooring/i.test($('sp-ctype').value)) $('sp-ctype').value = typeGuess || '';
+    }
+    if(roomGuess && !$('sp-room').value) $('sp-room').value = roomGuess;
     if(typeGuess && !$('sp-ctype').value) $('sp-ctype').value = typeGuess;
+    s2Type = t;
     $('s2-sub').textContent = 'For: “'+$('prompt').value.trim()+'” · '+$('sqm').value+' sqm · '+BUD[budget]+'. Everything here is required unless marked optional.';
     goStep(2); checkStep2();
   };
@@ -518,30 +546,34 @@ VH.ready.then(function(){
     if(mode==='small'){ if(!document.querySelector('#sp-inc-s input:checked')) m.push(['sp-inc-s','At least one item the list should cover']); return m; }
     if(!bp) m.push(['up','Floor plan or blueprint']);
     REQ.forEach(([id,l])=>{ if(!$(id).value.trim()) m.push([id,l]); });
-    if(!document.querySelector('#sp-inc input:checked')) m.push(['sp-inc','At least one item the list should cover']);
+    if(!scopeFree && !document.querySelector('#sp-inc input:checked')) m.push(['sp-inc','At least one item the list should cover']);
     return m;
   }
   let triedGenerate = false;
   function checkStep2(){
     const m = missingList();
-    $('generate').disabled = m.length>0;
+    $('generate').setAttribute('aria-disabled', m.length>0);
     $('missing').innerHTML = m.length ? `<b>Still needed before we can count your materials</b>${m.map(x=>esc(x[1])).join(' · ')}` : '';
     if(triedGenerate){ ['up',...REQ.map(r=>r[0]),'sp-inc','sp-inc-s'].forEach(id=>$(id).classList.toggle('err', m.some(x=>x[0]===id))); }
     return m;
   }
   REQ.forEach(([id])=>$(id).addEventListener(id==='sp-city'?'input':'change', checkStep2));
   $('sp-inc').addEventListener('change', checkStep2); $('sp-inc-s').addEventListener('change', checkStep2);
-  // the disabled button still explains itself when tapped
-  $('missing').parentElement.addEventListener('click', e=>{ if(e.target.closest('#generate') && $('generate').disabled){ triedGenerate=true; const m=checkStep2(); if(m.length) $(m[0][0]).scrollIntoView({behavior:'smooth',block:'center'}); } }, true);
+  /* the locked button still explains itself when pressed: mark what's missing and take you to the first one */
+  function pointAtMissing(m){
+    triedGenerate = true; checkStep2();
+    const el = $(m[0][0]), f = el.matches('input,select,textarea') ? el : el.querySelector('input');
+    el.scrollIntoView({behavior:'smooth', block:'center'}); if(f) f.focus({preventScroll:true});
+  }
 
   function collectSpec(){
     if(mode==='small'){
-      spec = { small:true, dims:dims(), hasBlueprint:!!bp, blueprintName:bp?bp.name:'', blueprintSize:bp?bp.size:0, notes:$('sp-notes').value.trim(),
+      spec = { small:true, type:s2Type, dims:dims(), hasBlueprint:!!bp, blueprintName:bp?bp.name:'', blueprintSize:bp?bp.size:0, notes:$('sp-notes').value.trim(),
         includes:[...document.querySelectorAll('#sp-inc-s input:checked')].map(c=>c.value) };
       try{ sessionStorage.setItem('vh_spec', JSON.stringify(spec)); }catch(e){}
       return;
     }
-    spec = { hasBlueprint:true, blueprintName:bp.name, blueprintSize:bp.size, constructionType:$('sp-ctype').value, roomType:$('sp-room').value, projectName:$('sp-name').value.trim(),
+    spec = { type:s2Type, hasBlueprint:true, blueprintName:bp.name, blueprintSize:bp.size, constructionType:$('sp-ctype').value, roomType:$('sp-room').value, projectName:$('sp-name').value.trim(),
       floorLevel:$('sp-floor').value, siteAccess:$('sp-access').value, soilCondition:$('sp-soil').value, city:$('sp-city').value.trim(),
       tileFloor:$('sp-tile').value, fixtureGrade:$('sp-fix').value, notes:$('sp-notes').value.trim(),
       includes:[...document.querySelectorAll('#sp-inc input:checked')].map(c=>c.value) };
@@ -549,6 +581,7 @@ VH.ready.then(function(){
   }
   function restoreSpec(){
     if(!spec) return;
+    s2Type = spec.type || null; // what step 2 was filled in for last time
     if(spec.small){ if(spec.notes) $('sp-notes').value=spec.notes; showFile(); return; }
     const set=(id,v)=>{ if(v) $(id).value=v; };
     set('sp-ctype',spec.constructionType); set('sp-room',spec.roomType); set('sp-name',spec.projectName); set('sp-floor',spec.floorLevel);
@@ -560,17 +593,17 @@ VH.ready.then(function(){
   /* generate, only reachable with a blueprint and complete site details */
   function run(){
     if(step1Errors().length){ goStep(1); return; }
-    if(missingList().length){ triedGenerate=true; checkStep2(); return; }
+    const miss = missingList(); if(miss.length) return pointAtMissing(miss);
     collectSpec();
     const prompt = $('prompt').value.trim(), sqm = mode==='small' ? 0 : parseFloat($('sqm').value);
     lastPrompt = prompt;
     $('ws-2').className='done'; $('ws-3').className='on';
-    $('input').style.display='none'; $('loading').style.display='flex'; window.scrollTo(0,0);
+    $('input').style.display='none'; $('loading').style.display='flex'; toTop();
     const t = Estimator.TYPES[mode==='small' ? Estimator.detectSmall(prompt) : Estimator.detectType(prompt, spec)];
-    const steps = mode==='small' ? ['Reading your project description', spec.hasBlueprint ? 'Attaching “'+spec.blueprintName+'” for staff review' : 'Working from your measurements', 'Working out board and lumber for '+sizeText(spec.dims), 'Matching items to Vreymar shelf prices', 'Compiling your '+t.title.toLowerCase()+' list'] : ['Reading your project description', 'Attaching plan “'+spec.blueprintName+'” for staff review', 'Applying site details: '+spec.floorLevel.toLowerCase()+', '+spec.siteAccess.toLowerCase(), 'Matching items to Vreymar shelf prices', 'Calculating quantities for '+sqm+' sqm', 'Compiling your '+t.title.toLowerCase()+' list'];
+    const steps = mode==='small' ? ['Reading your project description', spec.hasBlueprint ? 'Adding “'+spec.blueprintName+'” to your estimate' : 'Working from your measurements', 'Working out board and lumber for '+sizeText(spec.dims), 'Matching items to Vreymar shelf prices', 'Compiling your '+t.title.toLowerCase()+' list'] : ['Reading your project description', 'Adding plan “'+spec.blueprintName+'” to your estimate', 'Applying site details: '+spec.floorLevel.toLowerCase()+', '+spec.siteAccess.toLowerCase(), 'Matching items to Vreymar shelf prices', 'Calculating quantities for '+sqm+' sqm', 'Compiling your '+t.title.toLowerCase()+' list'];
     const box = $('ld-steps'); box.innerHTML=''; $('ld-fill').style.width='0';
     steps.forEach((s,i)=>setTimeout(()=>{
-      if(box.lastElementChild){ box.lastElementChild.classList.add('done'); box.lastElementChild.querySelector('i').textContent='✓'; }
+      if(box.lastElementChild) box.lastElementChild.classList.add('done'); // the green check comes from CSS
       box.insertAdjacentHTML('beforeend', `<div class="ld-step"><i></i>${esc(s)}</div>`);
       $('ld-fill').style.width = ((i+1)/steps.length*100)+'%';
     }, i*420+150));
@@ -590,82 +623,109 @@ VH.ready.then(function(){
   }
 
   function showResults(){
-    $('loading').style.display='none'; $('results').style.display='block'; window.scrollTo(0,0);
-    $('r-title').textContent = (spec&&spec.projectName ? spec.projectName+', ' : '') + result.title;
-    $('crumb-back').textContent = result.small ? '← Change sketch or options' : '← Change plan or site details';
+    $('loading').style.display='none'; $('results').style.display='block'; toTop();
+    $('r-title').textContent = spec&&spec.projectName ? spec.projectName+', '+result.title.toLowerCase() : sentence(result.title);
+    $('crumb-t').textContent = result.small ? 'Change sketch or options' : 'Change plan or site details';
     $('r-area').textContent = result.small ? sizeText(result.dims) : result.sqm+' sqm'; $('r-budget').textContent = BUD[result.budget];
     $('r-plan').textContent = spec.hasBlueprint ? 'Plan: '+spec.blueprintName : 'No sketch attached'; $('r-site').textContent = result.small ? 'Small project' : spec.floorLevel+' · '+spec.city;
     $('r-prompt').textContent = lastPrompt ? '“'+lastPrompt+'”' : '';
-    $('notes').innerHTML = result.notes.length ? `<div class="notes"><b>Notes</b><ul>${result.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul></div>` : '';
+    /* the estimator's own notes (the plan stays on this device; it says so), then the customer's notes, which go with the order (see estNote) */
+    const notes = result.notes.slice();
+    if(spec.notes) notes.push('Your notes for our staff are added to your order notes at checkout: “'+spec.notes+'”');
+    $('notes').innerHTML = notes.length ? `<div class="notes"><b>Notes</b><ul>${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul></div>` : '';
     drawSections(); drawTotals();
   }
+  /* what staff should know about this estimate; the cart puts it in the order notes at checkout (you can edit it there) */
+  function estNote(){
+    const size = result.small ? sizeText(result.dims) : result.sqm+' sqm';
+    return 'From Estimate AI: '+sentence(result.title)+' ('+size+', '+BUD[result.budget]+')'+(spec.hasBlueprint?'. Plan: '+spec.blueprintName:'')+(spec.notes?'. Notes: '+spec.notes:'');
+  }
+  const keepNote = () => { try{ sessionStorage.setItem('vh_est_note', estNote()); }catch(e){} };
 
+  /* the list tops your cart up to what the project needs, per product: pressing "Add" and then
+     "Add all" (or adding twice) never doubles a quantity */
+  const needOf = id => result.categories.reduce((a,c)=>a+c.items.reduce((b,i)=>b+(i.id===id?i.qty:0),0),0);
+  const haveOf = id => (VH.Cart.items().find(c=>c.id===id)||{qty:0}).qty;
+  function syncAddBtns(){
+    document.querySelectorAll('[data-addone]').forEach(b=>{
+      const [ci,ii] = b.dataset.addone.split('-').map(Number), it = result.categories[ci].items[ii];
+      const p = Catalog.product(it.id), have = haveOf(it.id);
+      const ok = it.qty>0 && have>0 && have >= Math.min(needOf(it.id), p ? p.stock : 0);
+      if(b.classList.contains('ok')!==ok || !b.innerHTML){ b.classList.toggle('ok', ok); b.innerHTML = ok ? UI.ICONS.check+'In cart' : UI.ICONS.plus+'Add'; }
+    });
+  }
+  document.addEventListener('vh:cart', ()=>{ if(result && $('results').style.display==='block') syncAddBtns(); });
   function drawSections(){
-    const inCart = new Set(VH.Cart.items().map(c=>c.id));
     $('sections').innerHTML = result.categories.map((c,ci)=>`
       <div class="sect" id="sect-${ci}">
-        <button class="sect-head" data-toggle="${ci}"><span class="t">${esc(c.label)}</span><span class="c">${c.items.length} items</span><span class="v" id="ct-${ci}">${pesoShort(c.total)}</span><span class="chev"></span></button>
+        <button class="sect-head" data-toggle="${ci}"><span class="t">${esc(sentence(c.label))}</span><span class="c">${c.items.length} item${c.items.length!==1?"s":""}</span><span class="v" id="ct-${ci}">${peso(c.total)}</span><span class="chev"></span></button>
         <div class="sect-body">${c.items.map((it,ii)=>{
           const cat = Catalog.category(it.catId);
           return `<div class="row">
-            <div class="row-ic" data-tile="${UI.tileOf(it.homeCatId||it.catId)}">${(ph=>ph?`<img src="${esc(ph)}" alt="" loading="lazy" onerror="this.remove()"/>`:'')(UI.photoOf(it))}${Art.cat(it.homeCatId||it.catId)}</div>
+            <div class="row-ic" data-tile="${UI.tileOf(it.catId)}">${(ph=>ph?`<img src="${esc(ph)}" alt="" loading="lazy" onerror="this.remove()"/>`:'')(UI.photoOf(it))}${Art.cat(it.catId)}</div>
             <div><div class="row-name">${esc(it.name)}</div><div class="row-meta">${esc(it.brand||'')} · ${esc(it.sku)} · ${peso(it.price)} / ${esc(it.unit)}</div>
-              ${it.note?`<div class="row-note">${esc(it.note)}</div>`:''}<div class="row-warn" id="w-${ci}-${ii}">${it.short?(it.stock?'Only '+it.stock+' in stock':'Currently out of stock'):''}</div></div>
+              ${it.note?`<div class="row-note">${esc(it.note)}</div>`:''}<div class="row-warn" id="w-${ci}-${ii}">${it.short?(it.stock?'Only '+VH.qtyUnit(it.stock, it.unit)+' in stock':'Currently out of stock'):''}</div></div>
             <div class="qty-ctrl"><button class="qty-btn" data-d="-1" data-k="${ci}-${ii}" aria-label="Decrease">−</button><input class="qty-num" data-k="${ci}-${ii}" type="number" min="0" value="${it.qty}" aria-label="Quantity"/><button class="qty-btn" data-d="1" data-k="${ci}-${ii}" aria-label="Increase">+</button></div>
-            <div class="row-total"><b id="lt-${ci}-${ii}">${peso(it.line)}</b><button data-addone="${ci}-${ii}" class="${inCart.has(it.id)?'ok':''}">${inCart.has(it.id)?'✓ In cart':'+ Add'}</button></div>
+            <div class="row-total"><b id="lt-${ci}-${ii}">${peso(it.line)}</b><button data-addone="${ci}-${ii}"></button></div>
           </div>`;}).join('')}</div>
       </div>`).join('');
+    syncAddBtns();
   }
   function drawTotals(){
 
-    $('s-mat').textContent = pesoShort(result.materials); $('s-lines').textContent = result.lineCount+' line items';
+    $('s-mat').textContent = pesoShort(result.materials); $('s-lines').textContent = result.lineCount+' line item'+(result.lineCount!==1?'s':'');
     $('s-lab').textContent = pesoShort(result.labor); $('s-labpct').textContent = Math.round(result.laborPct*100)+'% of materials';
     $('s-con').textContent = pesoShort(result.contingency); $('s-tot').textContent = pesoShort(result.grand);
-    $('p-cats').innerHTML = result.categories.map(c=>`<div class="pr"><span>${esc(c.label)}</span><b>${pesoShort(c.total)}</b></div>`).join('');
+    $('p-cats').innerHTML = result.categories.map(c=>`<div class="pr"><span>${esc(sentence(c.label))}</span><b>${peso(c.total)}</b></div>`).join('');
     /* labor, contingency and the project total show once, in the strip; the panel splits the materials by category */
     $('p-mat').textContent = peso(result.materials);
     $('s-labpct').textContent = result.laborPct ? Math.round(result.laborPct*100)+'% of materials' : 'not included, DIY';
-    result.categories.forEach((c,ci)=>{ const el=$('ct-'+ci); if(el) el.textContent=pesoShort(c.total); });
+    result.categories.forEach((c,ci)=>{ const el=$('ct-'+ci); if(el) el.textContent=peso(c.total); });
   }
   function setQty(k, v){
     const [ci,ii] = k.split('-').map(Number); const it = result.categories[ci].items[ii];
     it.qty = Math.max(0, Math.round(v)||0); recalc();
     document.querySelector(`.qty-num[data-k="${k}"]`).value = it.qty;
     $('lt-'+k).textContent = peso(it.line);
-    $('w-'+k).textContent = it.short ? (it.stock?'Only '+it.stock+' in stock':'Currently out of stock') : '';
-    drawTotals(); UI.flash($('lt-'+k)); UI.flash($('p-mat').parentElement);
+    $('w-'+k).textContent = it.short ? (it.stock?'Only '+VH.qtyUnit(it.stock, it.unit)+' in stock':'Currently out of stock') : '';
+    drawTotals(); syncAddBtns(); UI.flash($('lt-'+k)); UI.flash($('p-mat').parentElement);
   }
   $('sections').addEventListener('click', e=>{
     const t = e.target.closest('[data-toggle]'); if(t){ $('sect-'+t.dataset.toggle).classList.toggle('closed'); return; }
     const d = e.target.closest('[data-d]'); if(d){ const inp=document.querySelector(`.qty-num[data-k="${d.dataset.k}"]`); setQty(d.dataset.k, (+inp.value||0)+(+d.dataset.d)); return; }
     const a = e.target.closest('[data-addone]'); if(a){ const [ci,ii]=a.dataset.addone.split('-').map(Number); const it=result.categories[ci].items[ii];
       if(!it.qty) return UI.toast('Set a quantity first.','warn');
-      const r = UI.addToCart(it.id, it.qty); if(r.ok){ a.textContent='✓ In cart'; a.classList.add('ok'); } }
+      const more = needOf(it.id) - haveOf(it.id);
+      if(more<=0){ syncAddBtns(); return UI.toast(it.name+' is already in your cart','success'); }
+      const r = UI.addToCart(it.id, more); if(r.ok){ keepNote(); syncAddBtns(); } }
   });
   $('sections').addEventListener('change', e=>{ if(e.target.classList.contains('qty-num')) setQty(e.target.dataset.k, +e.target.value); });
 
   function addAll(){
-    let added=0, capped=0, skipped=0;
-    result.categories.forEach(c=>c.items.forEach(it=>{
-      if(!it.qty) return;
-      const r = VH.Cart.add(it.id, it.qty);
-      if(!r.ok){ skipped++; return; } added++; if(r.capped) capped++;
-    }));
-    drawSections();
-    UI.toast(`${added} material${added!==1?'s':''} added to cart`+(capped?` (${capped} limited by stock)`:'')+(skipped?` · ${skipped} out of stock`:''), skipped||capped?'warn':'success');
+    let added=0, capped=0, skipped=0, already=0;
+    const ids = [...new Set(result.categories.flatMap(c=>c.items.filter(i=>i.qty>0).map(i=>i.id)))];
+    for(const id of ids){
+      const more = needOf(id) - haveOf(id);
+      if(more<=0){ already++; continue; }
+      const r = VH.Cart.add(id, more);
+      if(r.staff) return UI.toast(r.msg,'danger'); // staff accounts can't shop
+      if(!r.ok){ skipped++; continue; } added++; if(r.capped) capped++;
+    }
+    if(added) keepNote();
+    syncAddBtns();
+    if(!added) return UI.toast(skipped ? 'Nothing was added: '+(skipped>1?'these materials are':'this material is')+' out of stock right now.' : 'Everything on this list is already in your cart', skipped?'warn':'success');
+    UI.toast(`${added} material${added!==1?'s':''} added to cart`+(capped?` (${capped} limited by stock)`:'')+(skipped?` · ${skipped} out of stock`:'')+(already?` · ${already} already in your cart`:''), skipped||capped?'warn':'success');
   }
   $('add-all').onclick = e=>UI.busy(e.currentTarget, addAll);
   $('print').onclick = ()=>window.print();
   function restart(e){ if(e) e.preventDefault(); $('results').style.display='none'; $('input').style.display='grid'; $('ws-3').className=''; goStep(e && e.currentTarget && e.currentTarget.id==='crumb-back' ? 2 : 1); }
   $('restart').onclick = restart; $('crumb-back').onclick = restart;
 
-  // URL params from home page
+  // URL params from home page (already filled in above, before loading)
   const P = new URLSearchParams(location.search);
-  if(P.get('q')) $('prompt').value = P.get('q');
-  if(P.get('sqm')) $('sqm').value = P.get('sqm');
   updateDetected(); restoreSpec();
   // shortcuts (home slip, saved links) never skip the plan: they prefill step 1 and open step 2
-  if(P.get('go')==='1' && P.get('q')) $('to-step-2').click();
+  if(P.get('go')==='1' && P.get('q')){ $('to-step-2').click(); if($('step-2').hidden) $('step-1').hidden = false; }
 });
 </script>
 </body>

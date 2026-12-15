@@ -55,6 +55,9 @@
 .tbl th:first-child{border-radius:var(--r-sm) 0 0 var(--r-sm)}.tbl th:last-child{border-radius:0 var(--r-sm) var(--r-sm) 0}
 .tbl td{padding:11px 12px;border-bottom:1px solid var(--line)}
 .tbl .r{text-align:right;font-variant-numeric:tabular-nums}
+/* phones: no room for four columns, so the unit price moves under the name and the totals' labels move left */
+.tbl .ph-price,.tbl .sum-l{display:none}
+.tbl td.r{white-space:nowrap}
 .meta{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
 .meta div{background:var(--sunken);border-radius:var(--r-md);padding:12px 14px;font-size:15px;font-weight:500}
 .meta small{display:block;font-size:13px;font-weight:400;color:var(--muted);margin-bottom:3px}
@@ -90,8 +93,11 @@
 .quote b{font-size:28px;font-weight:600;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 .policy{background:var(--sunken);border-radius:var(--r-md);padding:14px 16px;font-size:14px;line-height:1.6;margin-bottom:12px}
 .policy li{margin-left:18px}
+/* until your orders load: figures stay hidden so the stats don't read 0 and then change */
+.wrap[data-loading] :is(.stat .v,.prof b,.prof span){visibility:hidden}
 @media (max-width:900px){.wrap{grid-template-columns:1fr}.side{position:static;padding:6px;border-radius:var(--r-lg)}.prof{display:none}.sn{flex-direction:row;overflow-x:auto;padding:0;scrollbar-width:none}.sn::-webkit-scrollbar{display:none}.sn button,.sn a{white-space:nowrap;width:auto}.stats{grid-template-columns:1fr 1fr}.meta{grid-template-columns:1fr}}
-@media (max-width:600px){.track,.rep-flow{grid-template-columns:repeat(2,1fr)}.reasons{grid-template-columns:1fr}.oh{flex-wrap:wrap;gap:10px}.ftabs button{min-height:40px}}
+@media (max-width:600px){.tbl .pc{display:none}.tbl .ph-price,.tbl .sum-l{display:inline}.tbl th,.tbl td{padding-left:8px;padding-right:8px}
+  .track,.rep-flow{grid-template-columns:repeat(2,1fr)}.reasons{grid-template-columns:1fr}.oh{flex-wrap:wrap;gap:10px}.ftabs button{min-height:40px}}
 </style>
 </head>
 <body data-page="account">
@@ -100,7 +106,7 @@
   
   <h1 class="page-title">My account</h1><p class="page-sub">Your orders, deliveries and replacement requests in one place.</p></div></div></header>
 
-<div class="container wrap">
+<div class="container wrap" data-loading>
   <aside class="side">
     <div class="prof"><div class="avatar" id="p-av"></div><b id="p-name"></b><span id="p-email"></span></div>
     <nav class="sn" id="sn" aria-label="Account sections">
@@ -165,6 +171,14 @@
     </section>
   </main>
 </div>
+<script>
+/* open the section named in the link (#orders, #profile…) right away, instead of showing Overview first and switching after loading */
+(function(){
+  const v = location.hash.slice(1); if(!['orders','replacements','profile'].includes(v)) return;
+  document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on', x.id==='v-'+v));
+  document.querySelectorAll('#sn [data-v]').forEach(b=>b.classList.toggle('on', b.dataset.v===v));
+})();
+</script>
 
 <div class="modal-overlay" id="rep-modal" role="dialog" aria-modal="true" aria-labelledby="rep-t">
   <div class="modal" style="width:640px">
@@ -194,7 +208,7 @@
         <li>Our team reviews requests within 1–3 business days.</li>
         <li>Refunds go back through your original payment method (cash for COD and pickup orders) within 3–7 business days.</li>
       </ul></div>
-      <label class="opt" style="background:var(--paper);padding:0;margin:0"><input type="checkbox" id="rep-agree"/><div>I agree to the <a href="about.html#policy" target="_blank" style="font-weight:700">Return & Replacement Policy</a>.</div></label>
+      <label class="opt" style="background:var(--paper);padding:0;margin:0"><input type="checkbox" id="rep-agree"/><div>I agree to the <a href="about.html#policy" target="_blank" style="font-weight:500;color:var(--ink)">Return & Replacement Policy</a>.</div></label>
     </div>
     <div class="modal-foot"><button class="btn btn-outline" data-close="rep-modal">Cancel</button><button class="btn btn-primary" id="rep-submit">Submit request</button></div>
   </div>
@@ -237,6 +251,8 @@ VH.ready.then(function(){
     return `<div class="track">${ORDER_FLOW.map((s,i)=>{ const h=o.history.find(x=>x.status===s);
       return `<div class="tk${i<=cur?' done':''}${i===cur&&s!=='delivered'?' cur':''}">${statusLabel(o,s).replace(' Confirmation','')}<small>${h?fmtDateTime(h.at):''}</small></div>`; }).join('')}</div>`;
   }
+  /* a totals row: its label sits in the Price column; on phones that column is hidden and the label shows in the first cell */
+  const sumRow = (label, val, style, strong) => `<tr><td colspan="2" class="r${strong?'':' muted'}"><span class="sum-l">${label}</span></td><td class="r pc${strong?'':' muted'}">${label}</td><td class="r"${style||''}>${val}</td></tr>`;
   function orderCard(o, open){
     const reps = Replacements.byUser(user.id).filter(r=>r.orderRef===o.ref);
     const elig = o.status==='delivered' && o.items.some(i=>Replacements.eligibility(o,i.id).ok);
@@ -248,19 +264,20 @@ VH.ready.then(function(){
       </button>
       <div class="ob">
         ${tracker(o)}
-        <table class="tbl"><thead><tr><th>Product</th><th class="r">Qty</th><th class="r">Price</th><th class="r">Amount</th></tr></thead><tbody>
-          ${o.items.map(i=>`<tr><td><b>${esc(i.name)}</b><div class="muted" style="font-size:13px">${esc(i.sku)}</div></td><td class="r">${i.qty} ${esc(i.unit||'')}</td><td class="r">${peso(i.price)}</td><td class="r"><b>${peso(i.price*i.qty)}</b></td></tr>`).join('')}
-          <tr><td colspan="3" class="r muted">Subtotal</td><td class="r">${peso(o.subtotal)}</td></tr>
-          ${o.discount?`<tr><td colspan="3" class="r muted">Promo ${esc(o.promo||'')}</td><td class="r" style="color:var(--danger)">-${peso(o.discount)}</td></tr>`:''}
-          <tr><td colspan="3" class="r muted">${o.method==='pickup'?'Store pickup':'Delivery'}</td><td class="r">${o.fee?peso(o.fee):'Free'}</td></tr>
-          <tr><td colspan="3" class="r muted">VAT (12%)</td><td class="r">${peso(o.vat)}</td></tr>
-          <tr><td colspan="3" class="r"><b>Total</b></td><td class="r" style="font-family:var(--font-head);font-size:24px;font-weight:900">${peso(o.total)}</td></tr>
+        <table class="tbl"><thead><tr><th>Product</th><th class="r">Qty</th><th class="r pc">Price</th><th class="r">Amount</th></tr></thead><tbody>
+          ${o.items.map(i=>`<tr><td><b>${esc(i.name)}</b><div class="muted" style="font-size:13px">${esc(i.sku)}<span class="ph-price"> · ${peso(i.price)} / ${esc(i.unit||'pc')}</span></div></td><td class="r">${esc(VH.qtyUnit(i.qty, i.unit))}</td><td class="r pc">${peso(i.price)}</td><td class="r"><b>${peso(i.price*i.qty)}</b></td></tr>`).join('')}
+          ${sumRow('Subtotal', peso(o.subtotal))}
+          ${o.discount?sumRow('Promo'+(o.promo?' ('+esc(o.promo)+')':''), '-'+peso(o.discount), ' style="color:var(--danger)"'):''}
+          ${sumRow(o.method==='pickup'?'Store pickup':'Delivery', o.fee?peso(o.fee):'Free')}
+          ${sumRow('VAT (12%)', peso(o.vat))}
+          ${sumRow('<b>Total</b>', peso(o.total), ' style="font-family:var(--font-head);font-size:24px;font-weight:600;letter-spacing:-.03em"', true)}
         </tbody></table>
         <div class="meta">
           <div><small>${o.method==='pickup'?'Pickup':'Delivery'} schedule</small>${o.schedule?fmtLongDate(o.schedule.date+'T00:00:00')+' · '+esc(o.schedule.slot):'-'}</div>
           <div><small>Payment</small>${PAY_LABEL[o.pay]||esc(o.pay)} · ${esc(Orders.payInfo(o).text.replace('To verify','Being checked').replace(/ \((on delivery|at pickup)\)$/,''))}${o.payRef&&!/ref /.test(Orders.payInfo(o).text)?' · Ref '+esc(o.payRef):''}</div>
           <div><small>${o.method==='pickup'?'Where':'Deliver to'}</small>${esc(o.address)}</div>
         </div>
+        ${o.notes?`<div class="note" style="margin:-4px 0 14px"><span class="muted">Your notes:</span> ${esc(o.notes)}</div>`:''}
         ${reps.length?`<div class="note" style="margin:-4px 0 14px">${reps.length} replacement request${reps.length>1?'s':''} filed for this order. See Replacements.</div>`:''}
         <div class="acts">
           ${o.status==='unpaid'&&VH.Pay.timeLeft(o)?`<a class="btn btn-sm btn-accent" href="cart.html?ref=${o.ref}">Pay ${peso(o.total)} now</a>`:''}
@@ -287,7 +304,8 @@ VH.ready.then(function(){
     const act = list.filter(active);
     $('dash-active').innerHTML = act.length ? act.map(o=>orderCard(o,true)).join('') : `<div class="empty" style="background:var(--paper)"><div class="empty-icon">${Art.cat(12)}</div><div class="empty-title">Nothing on the way</div><p style="margin-bottom:16px">Orders you place will show their progress here.</p><a class="btn btn-primary" href="products.html">Shop products</a></div>`;
     const shown = list.filter(o=> filter==='all' || (filter==='active'?active(o):o.status===filter));
-    $('orders').innerHTML = shown.length ? shown.map(o=>orderCard(o,false)).join('') : `<div class="empty" style="background:var(--paper)"><div class="empty-title">No orders here</div><p>Orders you place online will appear here.</p></div>`;
+    const none = {all:'No orders yet', active:'Nothing on the way', delivered:'No completed orders yet', cancelled:'No cancelled orders'}[filter];
+    $('orders').innerHTML = shown.length ? shown.map(o=>orderCard(o,false)).join('') : `<div class="empty" style="background:var(--paper)"><div class="empty-icon">${Art.cat(12)}</div><div class="empty-title">${none}</div><p${list.length?'':' style="margin-bottom:16px"'}>${list.length?'Try another tab above.':'Orders you place online will appear here.'}</p>${list.length?'':'<a class="btn btn-primary" href="products.html">Shop products</a>'}</div>`;
     const reps = Replacements.byUser(user.id);
     const openReps = reps.filter(r=>['pending','waiting','processing','refunding'].includes(r.status)).length;
     $('b-reps').style.display = openReps?'':'none'; $('b-reps').textContent = openReps;
@@ -296,14 +314,14 @@ VH.ready.then(function(){
       const waited = Replacements.waitingDays(r);
       return `<div class="rep">
       <div class="rep-h"><b>${r.ticket} · ${r.orderRef}</b><span class="pill st-${r.status}">${Replacements.label(r.status)}</span></div>
-      <div style="font-size:17px;font-weight:700">${esc(r.itemName)} <span class="muted" style="font-weight:500">× ${r.qty}</span></div>
+      <div style="font-size:17px;font-weight:600">${esc(r.itemName)} <span class="muted" style="font-weight:500">× ${r.qty}</span></div>
       <div class="muted" style="font-size:15px;margin-top:3px">${esc(r.reason)} · you asked for a ${r.resolution.toLowerCase()} · quotation ${peso(r.quote)}</div>
       ${repFlow(r)}
       <div style="font-size:15px">“${esc(r.desc)}”</div>
       ${last&&last.note?`<div class="note"><b>Vreymar:</b> ${esc(last.note)}</div>`:''}
       ${r.status==='waiting'?`<div class="wait-box"><span>Waiting ${waited} day${waited!==1?'s':''} for stock. We'll refund you automatically after ${RULES.STOCK_WAIT_DAYS} days, or you can take the refund now.</span><button class="btn btn-sm btn-primary" data-refund="${r.ticket}">Refund me instead (${peso(r.quote)})</button></div>`:''}
       <div class="hint" style="margin-top:10px">Filed ${fmtDateTime(r.filedAt)}</div></div>`; }).join('')
-      : `<div class="empty" style="background:var(--paper)"><div class="empty-title">No requests</div><p>If something you received is defective, damaged, wrong or incomplete, report it from My orders within ${RULES.RETURN_DAYS} days.</p></div>`;
+      : `<div class="empty" style="background:var(--paper)"><div class="empty-icon">${Art.cat(3)}</div><div class="empty-title">No replacement requests</div><p>If something you received is defective, damaged, wrong or incomplete, report it from My orders within ${RULES.RETURN_DAYS} days.</p></div>`;
   }
 
   document.addEventListener('click', e=>{
@@ -311,10 +329,20 @@ VH.ready.then(function(){
     const cu = e.target.closest('[data-cancel-unpaid]'); if(cu){ if(confirm('Cancel order '+cu.dataset.cancelUnpaid+'? Nothing has been charged.')){ cu.disabled=true;
         VH.Pay.cancel(cu.dataset.cancelUnpaid,'Cancelled by customer before paying').then(r=>{ UI.toast(r==='paid'?'This order was already paid, so it was kept.':'Order '+cu.dataset.cancelUnpaid+' cancelled.'); render(); }).catch(err=>{ UI.toast('Could not cancel: '+err.message,'danger'); cu.disabled=false; }); } return; }
     const c = e.target.closest('[data-cancel]'); if(c){ if(confirm('Cancel order '+c.dataset.cancel+'? Reserved stock will be released.')){ Orders.setStatus(c.dataset.cancel,'cancelled',Auth.fullName(user)); UI.toast('Order '+c.dataset.cancel+' cancelled.'); render(); } return; }
-    const ro = e.target.closest('[data-reorder]'); if(ro){ const o=Orders.get(ro.dataset.reorder); let n=0,miss=0; o.items.forEach(i=>{ const r=Cart.add(i.id,i.qty); r.ok?n++:miss++; }); UI.toast(n+' item(s) added to your cart'+(miss?' · '+miss+' out of stock':''), miss?'warn':'success'); return; }
+    const ro = e.target.closest('[data-reorder]'); if(ro){ reorder(Orders.get(ro.dataset.reorder)); return; }
     const rp = e.target.closest('[data-rep]'); if(rp){ openRep(rp.dataset.rep); return; }
     const rf = e.target.closest('[data-refund]'); if(rf){ if(confirm('Switch to a refund? You will no longer receive the replacement item.')){ Replacements.switchToRefund(rf.dataset.refund, Auth.fullName(user)); UI.toast('Switched to a refund. Expect it within '+RULES.REFUND_DAYS+'.','success'); render(); } }
   });
+  /* add an order's items to the cart again, and say plainly what didn't fit */
+  function reorder(o){
+    const missing=[]; let added=0, capped=false;
+    for(const i of o.items){ const r=Cart.add(i.id,i.qty); if(r.staff) return UI.toast(r.msg,'danger'); if(r.ok){ added++; if(r.capped) capped=true; } else missing.push(i.name); }
+    if(!added) return UI.toast(missing.length>1?'None of these items are in stock right now.':missing[0]+' is out of stock right now.','warn');
+    const parts=[added+' item'+(added!==1?'s':'')+' added to cart'];
+    if(missing.length) parts.push('Out of stock: '+missing.join(', '));
+    if(capped) parts.push('Some quantities were lowered to what we have');
+    UI.toast(parts.join('. ')+(parts.length>1?'.':''), missing.length||capped?'warn':'success');
+  }
   $('ftabs').addEventListener('click', e=>{ const b=e.target.closest('[data-f]'); if(!b) return; filter=b.dataset.f; $('ftabs').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); render(); });
 
   /* report a problem: the system checks eligibility first (Fig. 7.5, "Product eligible?") */
@@ -323,7 +351,7 @@ VH.ready.then(function(){
     const it = selItem(); if(!it) return;
     const el = Replacements.eligibility(repOrder, it.id);
     $('rep-qty').max = el.ok ? el.left : 1;
-    $('rep-qty-h').textContent = el.ok ? 'Up to '+el.left+' '+(it.unit||'')+' · '+el.daysLeft+' day'+(el.daysLeft!==1?'s':'')+' left to file' : '';
+    $('rep-qty-h').textContent = el.ok ? 'Up to '+VH.qtyUnit(el.left, it.unit)+' · '+el.daysLeft+' day'+(el.daysLeft!==1?'s':'')+' left to file' : '';
     const q = Math.max(1, Math.min(+$('rep-qty').value||1, el.ok?el.left:1));
     $('rep-quote').textContent = peso(Replacements.quote(it.price, q));
     $('unavail-field').style.display = $('rep-res').value==='Replacement' ? '' : 'none';
@@ -334,7 +362,7 @@ VH.ready.then(function(){
     $('rep-sub').textContent = 'Order '+ref+' · received '+fmtDate(doneAt);
     let first = -1;
     $('rep-items').innerHTML = repOrder.items.map((i,k)=>{ const el=Replacements.eligibility(repOrder,i.id); if(el.ok&&first<0) first=k;
-      return `<label class="opt"><input type="radio" name="ritem" value="${k}" ${el.ok?'':'disabled'} ${k===first?'checked':''}/><div><b>${esc(i.name)}</b><span>${esc(i.sku)} · ordered ${i.qty}${el.ok?'':' · '+esc(el.msg)}</span></div></label>`; }).join('');
+      return `<label class="opt"><input type="radio" name="ritem" value="${k}" ${el.ok?'':'disabled'} ${k===first?'checked':''}/><div><b>${esc(i.name)}</b><span>${esc(i.sku)} · ordered ${esc(VH.qtyUnit(i.qty, i.unit))}${el.ok?'':' · '+esc(el.msg)}</span></div></label>`; }).join('');
     document.querySelectorAll('input[name=reason]').forEach(r=>r.checked=false);
     $('rep-qty').value=1; $('rep-res').value='Replacement'; $('rep-desc').value=''; $('rep-contact').value=user.contact||''; $('rep-agree').checked=false;
     document.querySelector('input[name=unavail][value=wait]').checked=true;
@@ -370,15 +398,25 @@ VH.ready.then(function(){
     $('p-role').textContent = VH.ROLES[user.role]+' account · member since '+fmtDate(user.createdAt);
   }
   const al = (id,m,t)=>{ const a=$(id); a.textContent=m; a.className='alert show '+t; };
-  $('pf-save').onclick = ()=>{
+  $('pf-save').onclick = e=>UI.busy(e.currentTarget, saveProfile, 1);
+  async function saveProfile(){
     const email=$('pf-email').value.trim().toLowerCase(), phone=$('pf-phone').value.replace(/[\s-]/g,'');
+    $('pf-alert').className='alert';
     if(!$('pf-first').value.trim()||!$('pf-last').value.trim()) return al('pf-alert','First and last name are required.','error');
     if(!/^\S+@\S+\.\S+$/.test(email)) return al('pf-alert','Enter a valid email.','error');
     if(Auth.users().some(u=>u.id!==user.id && u.email.toLowerCase()===email)) return al('pf-alert','That email is used by another account.','error');
     if(phone && !/^(09|\+639)\d{9}$/.test(phone)) return al('pf-alert','Enter a valid PH mobile number.','error');
-    Auth.update(user.id,{first:$('pf-first').value.trim(),last:$('pf-last').value.trim(),email,contact:phone,address:$('pf-addr').value.trim(),city:$('pf-city').value.trim(),province:$('pf-prov').value.trim()});
+    const patch = {first:$('pf-first').value.trim(),last:$('pf-last').value.trim(),email,contact:phone,address:$('pf-addr').value.trim(),city:$('pf-city').value.trim(),province:$('pf-prov').value.trim()};
+    const before = {}; Object.keys(patch).forEach(k=>before[k]=user[k]);
+    /* say "Saved" only once the database took it: another account may already use that email
+       (customers can't see other accounts, so only the database can tell) */
+    let err = null; const onErr = ev=>{ if(ev.detail.what==='users') err = ev.detail.message; };
+    document.addEventListener('vh:dberror', onErr);
+    Auth.update(user.id, patch);
+    try{ await VH.flush(); } finally { document.removeEventListener('vh:dberror', onErr); }
+    if(err){ Auth.update(user.id, before); header(); return al('pf-alert', err, 'error'); } // keep what you typed so you can fix it
     header(); fillProfile(); al('pf-alert','Saved.','success');
-  };
+  }
   $('pw-save').onclick = async ()=>{
     if(!$('pw-cur').value) return al('pw-alert','Enter your current password.','error');
     if($('pw-new').value.length<8) return al('pw-alert','New password must be at least 8 characters.','error');
@@ -390,6 +428,7 @@ VH.ready.then(function(){
   };
 
   header(); fillProfile(); render();
+  document.querySelector('.wrap').removeAttribute('data-loading');
   /* on phones the section tabs scroll sideways: fade the edge so the hidden ones read as "more" */
   if(matchMedia('(max-width:900px)').matches) UI.fadeRow($('sn'));
   /* Unpaid PayMongo orders: cancel the ones past their deadline, and count down the rest */

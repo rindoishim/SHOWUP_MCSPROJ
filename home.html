@@ -30,11 +30,14 @@
 .spec.big .tile{aspect-ratio:auto;flex:1}
 .spec.big .tile .art{width:50%}
 .spec-l{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:0 4px}
-.spec-l b{font-size:15px;font-weight:500;line-height:1.3;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* a long name ends in "…" inside its own tile instead of running under the next one */
+.spec-l b{font-size:15px;font-weight:500;line-height:1.3;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .spec-l span{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
-.spec:not(.big) .spec-l{flex-direction:column;gap:1px}
+.spec:not(.big) .spec-l{flex-direction:column;gap:1px;align-items:stretch}
 .spec:not(.big) .spec-l span{font-weight:500;color:var(--ink-2)}
 .spec.big .spec-l b{font-size:18px}.spec.big .spec-l span{font-size:18px}
+/* placeholders hold the mosaic's size until the catalog loads, so the headline beside it doesn't move */
+.spec.sk .tile{background:var(--tile-concrete)}
 /* the price tag on the big tile, a filled shape cut like a hang tag */
 .tag-hang{position:absolute;left:18px;top:18px;padding:8px 14px 8px 22px;border-radius:var(--r-sm);background:var(--paper);color:var(--ink);font-size:13px;font-weight:500;clip-path:polygon(10px 0,100% 0,100% 100%,10px 100%,0 50%)}
 [data-tile="concrete"]{--tile:var(--tile-concrete)}[data-tile="steel"]{--tile:var(--tile-steel)}[data-tile="pvc"]{--tile:var(--tile-pvc)}[data-tile="copper"]{--tile:var(--tile-copper)}
@@ -111,7 +114,8 @@
 .terms-table div:hover{background:var(--sunken)}
 .terms-table span{color:var(--ink-2)}
 .terms-table b{font-size:20px;font-weight:600;letter-spacing:-.02em;text-align:right}
-.slots{display:flex;flex-wrap:wrap;gap:8px;margin-top:32px}
+/* the checkout's own window labels, two by two */
+.slots{display:grid;grid-template-columns:repeat(2,max-content);gap:8px;margin-top:32px}
 .slots span{height:40px;display:inline-flex;align-items:center;padding:0 16px;border-radius:var(--r-pill);background:var(--paper);border:1px solid var(--line);font-size:15px;font-weight:500;font-variant-numeric:tabular-nums}
 .slots span.full{background:transparent;color:var(--muted);text-decoration:line-through;border-style:dashed}
 .slots span.pick{background:var(--fill);color:var(--on-fill);border-color:transparent}
@@ -153,13 +157,18 @@
   .mosaic::-webkit-scrollbar{display:none}
   .spec{scroll-snap-align:start}
   .spec.big{grid-column:auto;grid-row:auto}
-  .spec.big .tile{aspect-ratio:1/1;flex:none}
+  /* in the swipe row every tile has the same shape, so the names and prices line up */
+  .spec.big .tile{aspect-ratio:6/5;flex:none}
   .spec.big .spec-l b,.spec.big .spec-l span{font-size:15px}
   .tag-hang{display:none}
-  .spec-l{flex-direction:column;gap:2px}
+  .spec-l{flex-direction:column;gap:2px;align-items:stretch}
+  .spec.big .spec-l span{font-weight:500;color:var(--ink-2)}
   .ledger{gap:8px}
   .ledger div{min-height:150px;padding:18px}
   .slip{padding:26px 6px 6px}
+  /* five projects on a phone: each button as wide as its word, so "Restroom" doesn't touch its edges */
+  .slip .seg{grid-auto-columns:auto;margin:14px 4px 0}
+  .slip .seg>button{font-size:13.5px;padding:0 4px}
   .slip-total{border-radius:22px}
   .slip-lines li{grid-template-columns:minmax(0,1fr) auto;row-gap:2px}
   .slip-lines .q{grid-row:2;font-size:14px}
@@ -179,12 +188,19 @@
     <h1 id="hero-title">Buy it right the first time.</h1>
     <p class="hero-lede">Vreymar Hardware in Bagumbong, Caloocan. Tell us what you're building and get every material, quantity and peso priced from our own shelves, then have it delivered on the slot you choose.</p>
     <div class="hero-actions">
-      <a class="btn btn-accent" href="estimate.html">Get my material list <span class="arr" aria-hidden="true">→</span></a>
-      <a class="btn btn-outline" href="products.html">Browse <span id="f-products">74</span> products</a>
+      <a class="btn btn-accent" href="estimate.html">Get an estimate <span class="arr" aria-hidden="true">→</span></a>
+      <a class="btn btn-outline" href="products.html">Browse products</a>
     </div>
   </div>
 
-  <div class="mosaic" id="mosaic" aria-label="Most bought this month"></div>
+  <div class="mosaic" id="mosaic" aria-label="Loading products" aria-busy="true">
+    <span class="spec big sk" aria-hidden="true"><span class="tile"></span><span class="spec-l"><b>&nbsp;</b><span>&nbsp;</span></span></span>
+    <span class="spec sk" aria-hidden="true"><span class="tile"></span><span class="spec-l"><b>&nbsp;</b><span>&nbsp;</span></span></span>
+    <span class="spec sk" aria-hidden="true"><span class="tile"></span><span class="spec-l"><b>&nbsp;</b><span>&nbsp;</span></span></span>
+    <span class="spec sk" aria-hidden="true"><span class="tile"></span><span class="spec-l"><b>&nbsp;</b><span>&nbsp;</span></span></span>
+    <span class="spec sk" aria-hidden="true"><span class="tile"></span><span class="spec-l"><b>&nbsp;</b><span>&nbsp;</span></span></span>
+    <span class="spec sk" aria-hidden="true"><span class="tile"></span><span class="spec-l"><b>&nbsp;</b><span>&nbsp;</span></span></span>
+  </div>
 </section>
 
 <section class="sec aisles" aria-labelledby="aisles-title">
@@ -192,7 +208,7 @@
     <div class="sec-head reveal">
       <h2 class="section-title" id="aisles-title">From the footing to the final coat.</h2>
       <div style="display:grid;gap:24px">
-        <p><span id="f-aisles">14</span> aisles of construction, electrical and plumbing supplies. Stock you see here is the stock on our shelves, updated with every sale at the counter.</p>
+        <p><span id="f-products"></span> products in <span id="f-aisles"></span> aisles of construction, electrical and plumbing supplies. Stock you see here is the stock on our shelves, updated with every sale at the counter.</p>
         <div class="row-ctrl"><button class="rc" id="rc-prev" type="button" aria-label="Previous aisles"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><button class="rc" id="rc-next" type="button" aria-label="Next aisles"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button></div>
       </div>
     </div>
@@ -245,15 +261,15 @@
       <h2 class="section-title" id="deliver-title">Delivered on the slot you pick.</h2>
       <p class="section-sub">Choose a date and a two-hour window at checkout. Fully booked windows are closed so the truck is never overloaded.</p>
       <div class="slots" aria-label="Delivery windows, one already full">
-        <span>8:00–10:00</span><span class="full">10:00–12:00</span><span class="pick">12:00–2:00</span><span>2:00–4:00</span>
+        <span>8:00 – 10:00 AM</span><span class="full">10:00 – 12:00 PM</span><span class="pick">12:00 – 2:00 PM</span><span>2:00 – 4:00 PM</span>
       </div>
     </div>
     <div class="terms-table reveal">
       <div><span>Delivery within Caloocan and nearby</span><b>₱149</b></div>
       <div><span>Orders of ₱5,000 and up</span><b>Free</b></div>
-      <div><span>Store pickup, Mon–Sat 8 AM – 6 PM</span><b>Free</b></div>
+      <div><span>Store pickup, Mon–Sat, 8:00 AM – 6:00 PM</span><b>Free</b></div>
       <div><span>Bulk orders of ₱50,000 and up</span><b>Book 7 days ahead</b></div>
-      <div><span>Delivery windows, Mon–Sat</span><b>8 AM – 4 PM</b></div>
+      <div><span>Delivery windows, Mon–Sat</span><b>8:00 AM – 4:00 PM</b></div>
     </div>
   </div>
 </section>
@@ -262,7 +278,7 @@
   <div class="container">
     <div class="sec-head reveal"><h2 class="section-title" id="pay-title">Pay your way. Return what's wrong.</h2></div>
     <div class="pay-grid reveal">
-      <div class="pay-col"><div class="pay-marks"><i>GCash</i><i>Maya</i></div><h3>Scan and upload</h3><p>Scan the store QR at checkout and upload your screenshot. Our staff confirm the payment before your order is prepared.</p></div>
+      <div class="pay-col"><div class="pay-marks"><i>GCash</i><i>Maya</i></div><h3>Scan and pay</h3><p>Scan the store QR at checkout and enter the reference no. from your receipt. Our staff confirm the payment before your order is prepared.</p></div>
       <div class="pay-col"><div class="pay-marks"><i>Cash</i></div><h3>Pay on arrival</h3><p>Pay the rider on delivery, or pay at the counter when you pick up. Exact amount appreciated.</p></div>
       <div class="pay-col key"><div class="pay-marks"><i>7 days</i></div><h3>Replacement or refund</h3><p>File a request from your order history. If the replacement item is out of stock, you choose: wait for restock or take a refund.</p><a href="about.html#policy">Read the return policy <span aria-hidden="true">→</span></a></div>
     </div>
@@ -285,21 +301,22 @@
 <script src="assets/js/estimator.js"></script>
 <script>
 VH.ready.then(function(){
-  const {Catalog, peso, pesoShort, esc} = VH;
+  const {Catalog, peso, pesoShort, esc, fmtDate} = VH;
   const $ = id => document.getElementById(id);
   const products = Catalog.products();
   $('f-products').textContent = products.length;
   $('f-aisles').textContent = Catalog.categories().length;
 
-  /* hero: the six most bought items this month, laid out as specimens */
-  const since = Date.now()-30*864e5, sold = {};
-  VH.Reports.sales().filter(s=>new Date(s.at)>=since).forEach(s=>s.items.forEach(i=>sold[i.id]=(sold[i.id]||0)+i.qty));
-  let best = products.filter(p=>p.stock>0 && sold[p.id]).sort((a,b)=>sold[b.id]-sold[a.id]);
-  /* only say "most bought" when this month's sales back it up */
-  const hasSales = best.length>0;
-  if(!hasSales) $('mosaic').setAttribute('aria-label','In stock now');
-  if(best.length<6) best = best.concat(products.filter(p=>p.stock>0 && !best.includes(p)));
-  best = best.slice(0,6);
+  /* hero: the six most bought items this month, from the store's sales totals (the same for every visitor) */
+  const month = p => Catalog.soldMonth(p.id), ever = p => Catalog.sold(p.id);
+  const inStock = products.filter(p=>p.stock>0);
+  let best = inStock.filter(p=>month(p)>0).sort((a,b)=>month(b)-month(a) || ever(b)-ever(a) || a.id-b.id).slice(0,6);
+  /* only say "most bought" for what this month's sales back up; the rest are simply in stock */
+  const ranked = best.length;
+  if(ranked<6) best = best.concat(inStock.filter(p=>!best.includes(p)).sort((a,b)=>ever(b)-ever(a)).slice(0,6-ranked));
+  $('mosaic').setAttribute('aria-label', ranked>=6 ? 'Most bought this month' : ranked ? 'Most bought this month, then more in stock' : 'In stock now');
+  $('mosaic').removeAttribute('aria-busy');
+  const hasSales = ranked>0;
   $('mosaic').innerHTML = best.map((p,i)=>{
     const ph = UI.photoOf(p);
     return `<a class="spec${i===0?' big':''}" href="product.html?id=${p.id}">
@@ -324,13 +341,13 @@ VH.ready.then(function(){
   /* the live slip */
   let type = 'restroom', q = 'Build a restroom with toilet, shower and lavatory';
   const ranges = {restroom:[1,12],bedroom:[6,40],fence:[10,120],roofing:[10,150],painting:[6,40]};
-  $('slip-date').textContent = new Date().toLocaleDateString('en-PH',{month:'short',day:'numeric',year:'numeric'});
+  $('slip-date').textContent = fmtDate(new Date());
   function draw(){
     const sqm = +$('slip-sqm').value;
     $('slip-out').textContent = sqm+' sqm';
     const est = Estimator.generate({type, prompt:q, sqm, budget:'mid'});
     const lines = est.categories.flatMap(c=>c.items).sort((a,b)=>b.line-a.line);
-    $('slip-lines').innerHTML = lines.slice(0,5).map(l=>`<li><span>${esc(l.name)}</span><span class="q">${l.qty} ${esc(l.unit)}</span><span class="a">${pesoShort(l.line)}</span></li>`).join('');
+    $('slip-lines').innerHTML = lines.slice(0,5).map(l=>`<li><span>${esc(l.name)}</span><span class="q">${esc(VH.qtyUnit(l.qty, l.unit))}</span><span class="a">${pesoShort(l.line)}</span></li>`).join('');
     $('slip-more').textContent = lines.length>5 ? '+ '+(lines.length-5)+' more items on the full list' : '';
     $('slip-total').textContent = pesoShort(est.materials);
     $('slip-area-l').textContent = Estimator.TYPES[type].areaLabel;
