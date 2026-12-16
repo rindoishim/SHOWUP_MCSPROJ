@@ -226,7 +226,8 @@ VH.ready.then(function(){
     /* every word must appear, in any order ("pvc pipe" finds "PVC Sanitary Pipe"), and "2x4" finds "2×4" */
     const norm = t => String(t).toLowerCase().replace(/×/g,'x').replace(/[“”″]/g,'"');
     const words = norm(S.q).split(/\s+/).filter(Boolean);
-    const min = parseFloat(S.min), max = parseFloat(S.max);
+    let min = parseFloat(S.min), max = parseFloat(S.max);
+    if(min > max) [min, max] = [max, min]; // a reversed range still means "between these two prices"
     let list = Catalog.products().filter(p=>{
       if(S.cat && p.catId!==S.cat) return false;
       if(words.length){ const hay = norm([p.name,p.sku,p.brand,Catalog.category(p.catId).name].join(' ')); if(!words.every(w=>hay.includes(w))) return false; }
@@ -275,7 +276,7 @@ VH.ready.then(function(){
     if(S.q) chips.push(['q','“'+S.q+'”']);
     if(cat) chips.push(['cat',cat.name]);
     if(S.avail!=='all') chips.push(['avail',{in:'In stock',low:'Low stock',sale:'On sale'}[S.avail]]);
-    if(S.min||S.max) chips.push(['price','₱'+(S.min||0)+' – '+(S.max?'₱'+S.max:'any')]);
+    if(S.min||S.max){ const [lo,hi] = S.min&&S.max&&+S.min>+S.max ? [S.max,S.min] : [S.min,S.max]; chips.push(['price','₱'+(lo||0)+' – '+(hi?'₱'+hi:'any')]); }
     $('chips').innerHTML = chips.map(([k,l])=>`<span class="chip">${esc(l)}<button data-chip="${k}" aria-label="Remove filter: ${esc(l)}">✕</button></span>`).join('');
     // pager
     const pg = $('pager'); pg.innerHTML='';

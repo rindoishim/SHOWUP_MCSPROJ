@@ -125,7 +125,7 @@
       <div class="stats">
         <div class="stat"><div class="l">Orders</div><div class="v" id="st-total">0</div></div>
         <div class="stat"><div class="l">Completed</div><div class="v" id="st-del">0</div></div>
-        <div class="stat"><div class="l">On the way</div><div class="v" id="st-prog">0</div></div>
+        <div class="stat"><div class="l">In progress</div><div class="v" id="st-prog">0</div></div>
         <div class="stat"><div class="l">Total spent</div><div class="v" id="st-spent">₱0</div></div>
       </div>
       <div id="dash-active"></div>
@@ -134,7 +134,7 @@
     <section class="view" id="v-orders" aria-labelledby="t-orders">
       <div class="vhead"><h2 class="h2" id="t-orders">My orders</h2><p class="h2s">Track each order, reorder in one click, or report a problem within 7 days of receiving it.</p></div>
       <div class="ftabs" id="ftabs">
-        <button data-f="all" class="on">All</button><button data-f="active">On the way</button><button data-f="delivered">Completed</button><button data-f="cancelled">Cancelled</button>
+        <button data-f="all" class="on">All</button><button data-f="active">In progress</button><button data-f="delivered">Completed</button><button data-f="cancelled">Cancelled</button>
       </div>
       <div id="orders"></div>
     </section>
@@ -349,13 +349,15 @@ VH.ready.then(function(){
 
   /* report a problem: the system checks eligibility first (Fig. 7.5, "Product eligible?") */
   function selItem(){ const k=document.querySelector('input[name=ritem]:checked'); return k ? repOrder.items[+k.value] : null; }
+  // a promo lowers what was paid for every item, so a refund quote starts from the price after the promo (the quote adds VAT)
+  const paidUnit = (o, it) => { const sub = +o.subtotal || 0, off = +o.discount || 0; return sub > 0 && off > 0 ? Math.round(it.price * (sub - off) / sub * 100) / 100 : it.price; };
   function updQuote(){
     const it = selItem(); if(!it) return;
     const el = Replacements.eligibility(repOrder, it.id);
     $('rep-qty').max = el.ok ? el.left : 1;
     $('rep-qty-h').textContent = el.ok ? 'Up to '+VH.qtyUnit(el.left, it.unit)+' · '+el.daysLeft+' day'+(el.daysLeft!==1?'s':'')+' left to file' : '';
     const q = Math.max(1, Math.min(+$('rep-qty').value||1, el.ok?el.left:1));
-    $('rep-quote').textContent = peso(Replacements.quote(it.price, q));
+    $('rep-quote').textContent = peso(Replacements.quote(paidUnit(repOrder, it), q));
     $('unavail-field').style.display = $('rep-res').value==='Replacement' ? '' : 'none';
   }
   function openRep(ref){
@@ -386,7 +388,7 @@ VH.ready.then(function(){
     const contact = $('rep-contact').value.replace(/[\s-]/g,'');
     if(!/^(09|\+639)\d{9}$/.test(contact)) return fail('Enter a valid PH mobile number so we can reach you.');
     if(!$('rep-agree').checked) return fail('Please agree to the Return & Replacement Policy.');
-    const r = await Replacements.file({ userId:user.id, customer:Auth.fullName(user), phone:contact, orderRef:repOrder.ref, itemId:it.id, itemName:it.name, sku:it.sku, qty, unitPrice:it.price,
+    const r = await Replacements.file({ userId:user.id, customer:Auth.fullName(user), phone:contact, orderRef:repOrder.ref, itemId:it.id, itemName:it.name, sku:it.sku, qty, unitPrice:paidUnit(repOrder, it),
       reason:reason.value, resolution:$('rep-res').value, ifUnavailable:$('rep-res').value==='Replacement'?document.querySelector('input[name=unavail]:checked').value:'refund', desc:$('rep-desc').value.trim() });
     if(r.ok===false) return fail(r.msg);
     UI.closeModal('rep-modal'); UI.toast('Request '+r.ticket+' submitted. We review requests within 1–3 business days.','success');
@@ -423,6 +425,7 @@ VH.ready.then(function(){
     if(!$('pw-cur').value) return al('pw-alert','Enter your current password.','error');
     if($('pw-new').value.length<8) return al('pw-alert','New password must be at least 8 characters.','error');
     if($('pw-new').value!==$('pw-new2').value) return al('pw-alert','New passwords do not match.','error');
+    if($('pw-new').value===$('pw-cur').value) return al('pw-alert','Your new password must be different from your current one.','error');
     const r = await Auth.changePassword(user.id, $('pw-cur').value, $('pw-new').value); // checked by the database
     if(!r.ok) return al('pw-alert', r.msg, 'error');
     ['pw-cur','pw-new','pw-new2'].forEach(i=>$(i).value='');

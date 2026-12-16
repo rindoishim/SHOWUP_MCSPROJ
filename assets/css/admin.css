@@ -314,3 +314,10 @@ td > .icon-btn + .icon-btn{margin-left:4px}
 /* ── TEXTURES ── */
 html .rcpt{background-image:var(--tex-paper)}
 [data-tile="concrete"]{background-image:var(--tex-speck)!important}
+
+/* The live site's free Netlify plan pins a 197 x 64 px badge to the bottom right of every page (admin.js sets html.nf-badge).
+   Messages and pop-ups sit above it, and pages end with room to scroll clear of it. */
+.nf-badge .toast-wrap{bottom:84px}
+.nf-badge .modal-overlay{padding-bottom:80px}
+.nf-badge .modal{max-height:calc(100vh - 96px);max-height:calc(100dvh - 96px)}
+.nf-badge #main{padding-bottom:104px}

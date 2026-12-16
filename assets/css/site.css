@@ -489,4 +489,7 @@ main:focus,.modal:focus{outline:none}
 .nf-badge .footer::after{content:'';display:block;height:56px;grid-column:1/-1}
 .nf-badge .buy-bar{padding-bottom:calc(74px + env(safe-area-inset-bottom,0px))}
 @media (max-width:900px){.nf-badge body[data-page="products"] .sidebar{bottom:72px}}
-@media (max-width:560px){.nf-badge main.right{padding-bottom:72px}}
+.nf-badge main.right{padding-bottom:104px} /* the sign-in page */
+.nf-badge .modal-overlay{padding-bottom:80px}
+.nf-badge .modal{max-height:calc(100vh - 96px);max-height:calc(100dvh - 96px)}
+.nf-badge .staff-bar{bottom:84px}

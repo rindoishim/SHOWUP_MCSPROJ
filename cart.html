@@ -292,10 +292,12 @@ VH.ready.then(function(){
   /* FREESHIP shows on the delivery line only when the code is what makes delivery free (not over ₱5,000 or for pickup) */
   const freeByCode = t => !!(t.promo && t.promo.freeShip && t.lines.length && !pickup() && t.subtotal < RULES.FREE_DELIVERY_MIN);
   /* stock note under an item; kept in its own box so typing a quantity can update it in place */
-  const warnHTML = l => l.stock<=0 ? '<div class="ci-warn">Now out of stock. Please remove it.</div>' : l.qty>=l.stock ? `<div class="ci-warn" style="color:var(--warn)">That's all we have: ${esc(VH.qtyUnit(l.stock, l.unit))}</div>` : '';
+  const warnHTML = l => l.stock<=0 ? '<div class="ci-warn">Now out of stock. Please remove it.</div>' : l.qty>=l.stock ? `<div class="ci-warn" style="color:var(--warn-ink)">That's all we have: ${esc(VH.qtyUnit(l.stock, l.unit))}</div>` : '';
   /* render(false) refreshes counts and totals only; the item rows stay put, so a click on − / + is never lost */
   function render(rows){
     if(rows===false) return renderSummary();
+    // a product deleted from the catalog since it was added can't be bought: drop it, so the cart badge matches this list
+    if(Catalog.products().length) Cart.items().filter(c=>!Catalog.product(c.id)).forEach(c=>Cart.remove(c.id));
     const t = totals();
     /* the count lives in the summary ("Subtotal (n items)"); an empty cart offers its own "Shop products" */
     $('clear-all').style.display = $('hdr-shop').style.display = t.lines.length?'':'none';
@@ -341,6 +343,9 @@ VH.ready.then(function(){
     $('s-total').textContent = peso(t.total);
     $('checkout').disabled = !t.lines.length;
     $('checkout').textContent = Auth.current() ? 'Proceed to checkout' : 'Sign in to check out';
+    // an item that sold out or ran low after it was added: checkout waits until the list is fixed, and the button says why
+    const short = t.lines.find(l=>l.qty>l.stock);
+    if(short){ $('checkout').disabled = true; $('checkout').textContent = short.stock<=0 ? 'Remove sold-out items to check out' : 'Lower the quantities to check out'; }
     const left = RULES.FREE_DELIVERY_MIN - t.subtotal;
     $('free-bar').style.display = t.lines.length && !pickup() ? '' : 'none';
     $('free-bar').innerHTML = left>0 ? `Add <b>${peso(left)}</b> more for free delivery.<div class="track"><div class="fill" style="width:${Math.min(100,t.subtotal/RULES.FREE_DELIVERY_MIN*100)}%"></div></div>` : 'Your order ships free.<div class="track"><div class="fill" style="width:100%"></div></div>';
@@ -378,7 +383,7 @@ VH.ready.then(function(){
     const code = $('promo').value.trim().toUpperCase(); const msg=$('promo-msg');
     if(!code){ promo=''; sessionStorage.removeItem('vh_promo'); msg.textContent=''; render(); return; }
     const why = VH.promoProblem(code); // unknown code, or NEWCUST20 after a first order
-    if(!why){ promo=code; sessionStorage.setItem('vh_promo',code); msg.textContent=PROMOS[code].label+' applied.'; msg.style.color='var(--success)'; }
+    if(!why){ promo=code; sessionStorage.setItem('vh_promo',code); msg.textContent = PROMOS[code].freeShip && pickup() ? 'FREESHIP makes delivery free. You chose pickup, which is already free.' : PROMOS[code].label+' applied.'; msg.style.color='var(--success)'; }
     else { promo=''; sessionStorage.removeItem('vh_promo'); msg.textContent=why; msg.style.color='var(--danger)'; }
     render();
   };

@@ -286,3 +286,11 @@
   document.addEventListener('vh:dberror', e => toast('Couldn\'t save to the database: ' + e.detail.message, 'danger', true));
   window.Admin = { init, live, toast, openModal, closeModal, confirm: confirmDlg, topChips, setTheme, fadeRow, tileOf };
 })();
+
+/* The live site's free Netlify plan pins a badge to the bottom right of every page: html.nf-badge lets admin.css
+   move our own bottom controls (messages, pop-ups, the POS charge button) above it */
+(() => {
+  const on = () => document.documentElement.classList.add('nf-badge');
+  if (/\.netlify\.app$/.test(location.hostname)) on();
+  else document.addEventListener('DOMContentLoaded', () => { if (document.querySelector('script[data-nf-variant],#nl-badge-frame')) on(); });
+})();

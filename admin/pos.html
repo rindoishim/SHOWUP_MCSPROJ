@@ -12,6 +12,9 @@
 <script>try{var t=localStorage.getItem('vh-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="../assets/css/admin.css"/>
 <style>
+/* on the live site the Netlify badge sits in the bottom right corner: the POS keeps its full height, and the charge button rises above the badge */
+.nf-badge #main{padding-bottom:0}
+.nf-badge .cart-foot{padding-bottom:80px}
 #main{padding:0;height:calc(100vh - var(--top));height:calc(100dvh - var(--top));display:flex;flex-direction:column;overflow:hidden}
 .ptabs{display:flex;gap:2px;padding:12px 20px 0;flex-shrink:0}
 .ptab{height:36px;padding:0 14px;border-radius:var(--r-pill);font-size:14px;font-weight:500;color:var(--ink-2);cursor:pointer;border:none;background:none;display:flex;gap:7px;align-items:center;transition:background-color .15s,color .15s}
