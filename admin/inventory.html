@@ -4,6 +4,8 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Products & stock | Vreymar staff portal</title>
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"/>
+<meta name="robots" content="noindex"/>
 <link rel="preconnect" href="https://api.fontshare.com"/>
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin/>
 <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet"/>
@@ -428,7 +430,7 @@ VH.ready.then(function(){
     const errs = {};
     if(!name) errs['f-name'] = 'Enter the product name.';
     if(!sku) errs['f-sku'] = 'Enter a SKU.'; else if(list.some(p=>p.sku===sku && p.id!==editId)) errs['f-sku'] = 'SKU '+sku+' is already used by another product.';
-    if(!(price>=0)) errs['f-price'] = 'Enter the selling price.';
+    if(!(price>0)) errs['f-price'] = price===0 ? 'The selling price must be more than ₱0.' : 'Enter the selling price.';
     if(data.img && !upImg && !/^https?:\/\//i.test(data.img)) errs['f-img'] = 'An image link must start with http:// or https://';
     CHECKED.forEach(id=>fieldErr(id, errs[id]));
     // measurements: checked by VH.Specs (and again by the database)
@@ -457,7 +459,7 @@ VH.ready.then(function(){
     const p = Catalog.product(id);
     if(!await Admin.confirm('Delete '+p.name+'?','This removes the product from the store, POS and inventory. Past sales and orders keep their records.','Delete',true)) return;
     Catalog.saveProducts(Catalog.products().filter(x=>x.id!==id));
-    VH.Cart.remove(id); Admin.toast('Product deleted.','danger'); renderAll();
+    VH.Cart.remove(id); Admin.toast('Product deleted.'); renderAll();
   }
 
   /* adjust */
@@ -467,7 +469,8 @@ VH.ready.then(function(){
   ['am-type','am-qty'].forEach(i=>$(i).addEventListener('input',adjPrev));
   $('am-save').onclick = ()=>{
     const p=Catalog.product(adjId); const t=$('am-type').value; const q=parseInt($('am-qty').value);
-    if(isNaN(q)||q<0||(t!=='set'&&q===0)) return Admin.toast('Enter a quantity.','danger');
+    if(!/^\d+$/.test($('am-qty').value.trim())||(t!=='set'&&q===0)) return Admin.toast('Enter a whole number, like 5.','danger');
+    if(t==='remove'&&q>p.stock) return Admin.toast('Only '+VH.qtyUnit(p.stock, p.unit)+' in stock, so you can remove at most that.','danger');
     const reason = $('am-reason').value.trim() || {add:'Restock',remove:'Stock removed',set:'Stocktake count'}[t];
     Catalog.adjustStock(adjId, adjNew()-p.stock, reason, me);
     Admin.closeModal('am'); Admin.toast('Stock updated for '+p.name+'.','success'); renderAll();
@@ -522,7 +525,7 @@ VH.ready.then(function(){
   }
   $('log-q').oninput = renderLog;
 
-  $('csv').onclick = ()=>{ const l=filtered(); downloadCSV('vreymar-inventory-'+new Date().toISOString().slice(0,10)+'.csv', [['SKU','Name','Category','Brand','Price','Cost','Stock','Unit','Reorder level','Location','Status','Measurements','Missing measurements'], ...l.map(p=>[p.sku,p.name,Catalog.category(p.catId).name,p.brand,p.price,p.cost,p.stock,p.unit,p.threshold,p.location,Catalog.stockStatus(p).label,
+  $('csv').onclick = ()=>{ const l=filtered(); downloadCSV('vreymar-inventory-'+new Date().toLocaleDateString('en-CA')+'.csv', [['SKU','Name','Category','Brand','Price','Cost','Stock','Unit','Reorder level','Location','Status','Measurements','Missing measurements'], ...l.map(p=>[p.sku,p.name,Catalog.category(p.catId).name,p.brand,p.price,p.cost,p.stock,p.unit,p.threshold,p.location,Catalog.stockStatus(p).label,
     Specs.list(p).map(s=>s.label+': '+s.text).concat(p.specs&&p.specs.note?['Note: '+p.specs.note]:[]).join('; '), Specs.missing(p).map(k=>Specs.field(k).label).join('; ')])]); Admin.toast('Exported '+l.length+' products.','success'); };
 
   function renderAll(){ stats(); catFilter(); renderProducts(); renderCats(); renderRestock(); renderLog(); }

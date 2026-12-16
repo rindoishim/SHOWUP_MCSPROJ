@@ -23,7 +23,8 @@ Then open http://localhost:8080. The site starts at the sign-in page: customers 
 
 **Storefront**
 - `index.html`: entry point, redirects to sign-in
-- `login.html`: sign in, create account, guest browsing, Google/Facebook buttons (placeholders until Supabase Auth)
+- `404.html`: the page Netlify shows for an address that doesn't exist, with links back to the products and the home page
+- `login.html`: sign in, create account, guest browsing, and Google and Facebook sign-in (their app IDs are in `assets/js/auth-config.js`)
 - `home.html`: home page with the live estimate slip
 - `products.html`: catalog with search, aisle, price and stock filters, sorting (including most bought) and live stock. The filters stay in the link, so Back, refresh or a shared link shows the same list.
 - `product.html`: one product with photos, price, stock, delivery and pickup details, its measurements, items from the same aisle and items customers bought with it
@@ -104,7 +105,7 @@ The password hash column can't be read or written through the API at all.
 4. Do the same with `supabase/security.sql` to turn on sessions and the access rules.
 5. Do the same with `supabase/update-products.sql` (product measurements, best sellers) and then `supabase/measurements.sql` (starting measurements).
 6. Go to **Project Settings → API Keys** and copy the **Project URL** and the **publishable / anon** key into `assets/js/db-config.js`. Never use the `service_role` / secret key here.
-7. Push to GitHub. The live site now uses the database.
+7. Push to GitHub. Netlify publishes the repository to https://vreymar-hardware.netlify.app a minute or two later, and the live site now uses the database.
 
 **To reset the data**, run `schema.sql`, `seed.sql`, `security.sql`, `update-products.sql` and `measurements.sql` again, in that order. This erases everything.
 
@@ -191,7 +192,7 @@ The PayMongo **secret** key must never be in the website code. It is kept in a s
 2. **Supabase:** create a free project at https://supabase.com/.
 3. **Secrets:** in the Supabase dashboard, go to **Edge Functions → Secrets** and add:
    - `PAYMONGO_SECRET_KEY` = your `sk_test_...` key
-   - `SITE_URLS` = `http://localhost:8080,https://rindoishim.github.io` (the sites customers come back to after paying)
+   - `SITE_URLS` = `http://localhost:8080,https://vreymar-hardware.netlify.app` (the sites customers come back to after paying)
 4. **Function:** go to **Edge Functions → Deploy a new function → Via editor**, name it `paymongo`, paste the contents of `supabase/functions/paymongo/index.ts`, and deploy. With the Supabase CLI instead, run `supabase functions deploy paymongo`.
 5. **Website:** in `assets/js/payment-config.js`, set:
    - `paymongoFunctionUrl` to the function's URL (`https://YOUR-PROJECT.supabase.co/functions/v1/paymongo`)

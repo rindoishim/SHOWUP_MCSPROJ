@@ -19,7 +19,7 @@
   --success:oklch(49% .13 150); --success-tint:oklch(94.5% .04 150);
   --danger:oklch(51.5% .19 27); --danger-tint:oklch(95% .03 27);
   --warn:oklch(57% .15 45); --warn-tint:oklch(95% .035 60); --warn-ink:oklch(50% .14 45);
-  --info:oklch(52% .15 258); --info-tint:oklch(95% .03 258);
+  --info:oklch(52% .15 258); --info-tint:oklch(95% .03 258); --on-status:#fff;
   --purple:oklch(52% .16 290); --purple-tint:oklch(95% .03 290);
   --tile-concrete:oklch(90.5% .008 250); --tile-steel:oklch(89.5% .028 236); --tile-pvc:oklch(88.5% .055 228); --tile-copper:oklch(88.5% .06 52);
   --tile-clay:oklch(87.5% .062 34); --tile-safety:oklch(92.5% .115 96); --tile-lumber:oklch(89.5% .056 78); --tile-moss:oklch(89.5% .05 142); --tile:var(--tile-concrete);
@@ -48,7 +48,7 @@
   --success:oklch(74% .14 150); --success-tint:oklch(30% .05 150);
   --danger:oklch(72% .16 27); --danger-tint:oklch(31% .06 27);
   --warn:oklch(76% .13 55); --warn-tint:oklch(31% .05 55); --warn-ink:var(--warn);
-  --info:oklch(74% .12 258); --info-tint:oklch(30% .05 258);
+  --info:oklch(74% .12 258); --info-tint:oklch(30% .05 258); --on-status:oklch(20% .02 255); /* status colours are light here, so text on them is dark */
   --purple:oklch(74% .12 290); --purple-tint:oklch(30% .05 290);
   --tile-concrete:oklch(80% .006 250); --tile-steel:oklch(79% .02 238); --tile-pvc:oklch(79% .045 228); --tile-copper:oklch(79% .05 52);
   --tile-clay:oklch(78% .05 34); --tile-safety:oklch(83% .1 96); --tile-lumber:oklch(80% .045 78); --tile-moss:oklch(80% .04 142);
@@ -123,8 +123,8 @@ h1,h2,.card-title,.modal-title{text-wrap:balance;letter-spacing:-.02em}
 .btn:active{transform:scale(.97)}
 .btn-primary{background:var(--fill);color:var(--on-fill)}.btn-primary:hover{opacity:.88}
 .btn-accent{background:var(--accent-grad);color:var(--on-accent);box-shadow:inset 0 1px 0 oklch(100% 0 0 / .35),0 0 0 1px oklch(60% .14 70 / .25)}.btn-accent:hover{filter:saturate(1.1) brightness(1.03)}
-.btn-success{background:var(--success);color:#fff}.btn-success:hover{filter:brightness(.95)}
-.btn-danger{background:var(--danger);color:#fff}.btn-danger:hover{filter:brightness(.95)}
+.btn-success{background:var(--success);color:var(--on-status)}.btn-success:hover{filter:brightness(.95)}
+.btn-danger{background:var(--danger);color:var(--on-status)}.btn-danger:hover{filter:brightness(.95)}
 .btn-ghost{background:var(--paper);border:1px solid var(--line);color:var(--ink)}.btn-ghost:hover{background:var(--hover)}
 .btn-sm{min-height:32px;padding:0 12px;font-size:13px}
 .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
@@ -153,11 +153,11 @@ h1,h2,.card-title,.modal-title{text-wrap:balance;letter-spacing:-.02em}
 .tbl-wrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 thead tr{background:transparent}
-th{padding:10px 14px;text-align:center;font-size:12px;font-weight:500;color:var(--muted);white-space:nowrap;border-bottom:1px solid var(--line);background:var(--sunken)}
+th{padding:10px 10px;text-align:center;font-size:12px;font-weight:500;color:var(--muted);white-space:nowrap;border-bottom:1px solid var(--line);background:var(--sunken)}
 th.sort{cursor:pointer;user-select:none}
 th.sort:hover{color:var(--ink)}
 th.asc::after{content:' ↑';color:var(--accent-dark)}th.desc::after{content:' ↓';color:var(--accent-dark)}
-td{padding:11px 14px;font-size:14px;text-align:center;border-top:1px solid var(--line);vertical-align:middle}
+td{padding:11px 10px;font-size:14px;text-align:center;border-top:1px solid var(--line);vertical-align:middle}
 tbody tr:first-child td{border-top:0}
 tbody tr{transition:background-color .12s}
 tbody tr:hover td{background:var(--sunken)}
@@ -234,7 +234,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--ink)}
 .toast-wrap{position:fixed;bottom:20px;right:20px;z-index:999;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
 .toast{background:var(--fill);color:var(--on-fill);padding:11px 16px;border-radius:var(--r-md);font-size:14px;font-weight:500;box-shadow:var(--shadow-float);max-width:360px;animation:toastIn .4s var(--ease-out)}
 .live-note{display:flex;flex-direction:column;gap:2px;pointer-events:auto;text-decoration:none;cursor:pointer}.live-note span{font-size:13px;font-weight:400;opacity:.9}
-.toast.success{background:var(--success);color:#fff}.toast.danger{background:var(--danger);color:#fff}.toast.warn{background:var(--warn);color:#fff}
+.toast.success{background:var(--success);color:var(--on-status)}.toast.danger{background:var(--danger);color:var(--on-status)}.toast.warn{background:var(--warn);color:var(--on-status)}
 @keyframes toastIn{from{opacity:0;transform:translateY(12px) scale(.96);filter:blur(4px)}}
 
 /* ── BARS ── */
@@ -279,14 +279,18 @@ input[type=checkbox],input[type=radio]{accent-color:var(--ink)}
   .stat{padding:12px 14px}
   .stat-v{font-size:22px;margin-top:4px}
   .stat-s{font-size:11.5px}
-  /* every control a thumb can hit is at least 40px */
-  .btn,.btn-sm{min-height:40px}
-  .icon-btn{height:40px;min-width:40px}
-  .tab{height:40px}
-  .modal-x{width:40px;height:40px}
+  /* every control a thumb can hit is at least 44px */
+  .btn,.btn-sm{min-height:44px}
+  .icon-btn{height:44px;min-width:44px}
+  .tab{height:44px}
+  .modal-x{width:44px;height:44px}
+  .burger,.theme-btn{width:44px;height:44px}
+  .tb-user-btn{min-height:44px}
+  .input,.select{min-height:44px}
+  .pills .pill{height:44px}
   .sb-item{height:44px}
   .tb-menu a,.tb-menu button{padding:11px 12px}
-  .check{min-height:40px}
+  .check{min-height:44px}
 }
 @media print{#sidebar,#topbar,.no-print{display:none!important}#main{margin:0;padding:0}}
 
@@ -299,7 +303,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--ink)}
 .flash{animation:flash .9s ease-out}
 @keyframes popIn{0%{transform:scale(.95)}60%{transform:scale(1.02)}100%{transform:scale(1)}}
 .tile.just-added{animation:popIn .3s var(--ease-out)}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}html{scroll-behavior:auto!important}}
+/* skip link: the first Tab stop on every page, shown only while it has focus */
+.skip-link{position:fixed;left:12px;top:-64px;z-index:1000;padding:10px 16px;border-radius:var(--r-pill);background:var(--ink);color:var(--paper);font-size:14px;font-weight:600;text-decoration:none}
+.skip-link:focus{top:12px}
+#main:focus{outline:none}
 td:has(> .icon-btn){white-space:nowrap}
 td > .icon-btn + .icon-btn{margin-left:4px}
 

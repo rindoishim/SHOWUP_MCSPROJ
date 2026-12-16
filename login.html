@@ -4,6 +4,8 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Sign in | Vreymar Hardware</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml"/>
+<meta name="description" content="Sign in to your Vreymar Hardware account to check out, track orders and request replacements."/>
 <link rel="preconnect" href="https://api.fontshare.com"/>
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin/>
 <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet"/>
@@ -132,7 +134,7 @@ body{background:var(--ground)}
         <div class="field"><label class="label" for="r-pw">Password</label><div class="pw"><input class="input" id="r-pw" type="password" autocomplete="new-password" aria-describedby="pw-lbl"/><button type="button" data-eye="r-pw" aria-label="Show password"><svg class="eye-on" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.6 5.1A9.6 9.6 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.6 3.4M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></svg></button></div>
           <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="pw-lbl" id="pw-lbl">At least 8 characters. A number and a symbol make it stronger.</div></div>
         <div class="field"><label class="label" for="r-pw2">Confirm password</label><div class="pw"><input class="input" id="r-pw2" type="password" autocomplete="new-password"/><button type="button" data-eye="r-pw2" aria-label="Show password"><svg class="eye-on" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.6 5.1A9.6 9.6 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.6 3.4M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></svg></button></div></div>
-        <label class="check" style="margin-bottom:20px"><input type="checkbox" id="r-terms"/><span>I agree to the <a href="about.html#terms" target="_blank">Terms & Conditions</a> and <a href="about.html#policy" target="_blank">Return & Replacement Policy</a>.</span></label>
+        <label class="check" style="margin-bottom:20px"><input type="checkbox" id="r-terms"/><span>I agree to the <a href="about.html#terms" target="_blank" rel="noopener">Terms & Conditions</a> and <a href="about.html#policy" target="_blank" rel="noopener">Return & Replacement Policy</a>.</span></label>
         <button class="btn btn-primary btn-block" id="r-btn">Create account</button>
         <p class="switch">Already have an account? <button type="button" class="link-btn" data-go="login">Sign in</button></p>
       </form>
@@ -186,7 +188,7 @@ VH.ready.then(function(){
     const or = document.createElement('div'); or.className = 'or'; or.textContent = 'or sign up with';
     const sso = $('f-login').querySelector('.sso').cloneNode(true);
     const note = document.createElement('p'); note.className = 'hint'; note.style.marginTop = '10px';
-    note.innerHTML = 'By continuing with Google or Facebook you agree to the <a href="about.html#terms" target="_blank">Terms &amp; Conditions</a> and <a href="about.html#policy" target="_blank">Return &amp; Replacement Policy</a>.';
+    note.innerHTML = 'By continuing with Google or Facebook you agree to the <a href="about.html#terms" target="_blank" rel="noopener">Terms &amp; Conditions</a> and <a href="about.html#policy" target="_blank" rel="noopener">Return &amp; Replacement Policy</a>.';
     $('r-btn').after(or, sso, note);
   })();
   const CFG = window.VH_AUTH || {};

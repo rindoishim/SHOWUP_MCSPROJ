@@ -4,6 +4,8 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Estimate AI | Vreymar Hardware</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml"/>
+<meta name="description" content="Estimate AI lists the materials your project needs, with quantities and current Vreymar Hardware prices."/>
 <link rel="preconnect" href="https://api.fontshare.com"/>
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin/>
 <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet"/>
@@ -223,6 +225,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
 </head>
 <body data-page="estimate">
 
+<main>
 <!-- INPUT -->
 <section class="est" id="input">
   <div class="est-left">
@@ -405,6 +408,8 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
   </div>
 </section>
 
+</main>
+
 <script src="assets/js/db-config.js"></script>
 <script src="assets/js/store.js"></script>
 <script src="assets/js/photos.js"></script>
@@ -518,6 +523,18 @@ VH.ready.then(function(){
     toTop();
     const first = n===1 ? $('prompt') : $('back-1'); if(first) first.focus({preventScroll:true});
   }
+  /* step 1 problems show under their own box (the description and the area); the size boxes keep the toast */
+  const INLINE_ERR = { prompt: el => el, sqm: el => el.closest('.sqm') || el };
+  function showStep1Errs(err){
+    document.querySelectorAll('#step-1 .err-msg[data-for]').forEach(m=>{ const el=$(m.dataset.for); if(el){ el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); } m.remove(); });
+    err.forEach(([id,msg],i)=>{
+      const el=$(id); if(!el) return;
+      if(!INLINE_ERR[id]){ if(i===0) UI.toast(msg,'warn'); return; }
+      const m=document.createElement('div'); m.className='err-msg'; m.id=id+'-err'; m.dataset.for=id; m.setAttribute('role','alert'); m.style.cssText='display:block;margin-top:8px'; m.textContent=msg;
+      INLINE_ERR[id](el).insertAdjacentElement('afterend', m); el.setAttribute('aria-invalid','true'); el.setAttribute('aria-describedby', m.id);
+    });
+  }
+  ['prompt','sqm'].forEach(id=>$(id).addEventListener('input',()=>{ const m=document.getElementById(id+'-err'); if(m){ m.remove(); $(id).removeAttribute('aria-invalid'); $(id).removeAttribute('aria-describedby'); } }));
   function step1Errors(){
     const err = [];
     if($('prompt').value.trim().length < 8) err.push(['prompt','Describe what you want to build in a few words.']);
@@ -527,7 +544,8 @@ VH.ready.then(function(){
   }
   $('to-step-2').onclick = ()=>{
     const err = step1Errors();
-    if(err.length){ UI.toast(err[0][1],'warn'); $(err[0][0]).focus(); return; }
+    showStep1Errs(err);
+    if(err.length){ $(err[0][0]).focus(); return; }
     if(mode==='small'){
       const t = Estimator.detectSmall($('prompt').value), changed = s2Type && s2Type!==t;
       if((!document.querySelector('#sp-inc-s input:checked') && !smallTouched) || changed){

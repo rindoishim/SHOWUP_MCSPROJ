@@ -55,6 +55,10 @@
       ${themeBtn()}
       <button class="nav-burger" id="nav-burger" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav-drawer">${ICON.menu}</button>`;
     document.body.prepend(nav);
+    // skip link: the first Tab stop, so keyboard users can jump past the menu to the page itself
+    const skip = document.createElement('a'); skip.className = 'skip-link'; skip.href = '#main'; skip.textContent = 'Skip to content';
+    skip.onclick = e => { const m = document.querySelector('main'); if (!m) return; e.preventDefault(); m.tabIndex = -1; m.focus(); };
+    document.body.prepend(skip);
 
     /* the phone menu opens with the product search (the product list has its own box), then the pages */
     const drawer = document.createElement('div');
@@ -173,8 +177,29 @@
   }
 
   /* modal helpers */
-  function openModal(id) { const m = document.getElementById(id); m.classList.add('open'); document.body.style.overflow = 'hidden'; }
-  function closeModal(id) { const m = document.getElementById(id); m.classList.remove('open'); if (!document.querySelector('.modal-overlay.open')) document.body.style.overflow = ''; }
+  /* modal helpers: opening moves focus into the dialog, Tab stays inside it, closing hands focus back to what opened it */
+  const modalOpeners = new Map();
+  function openModal(id) {
+    const m = document.getElementById(id); if (!m) return;
+    if (!m.classList.contains('open')) modalOpeners.set(m, document.activeElement);
+    m.classList.add('open'); document.body.style.overflow = 'hidden';
+    const into = () => { if (m.classList.contains('open') && !m.contains(document.activeElement)) { const box = m.querySelector('.modal') || m; box.tabIndex = -1; box.focus({ preventScroll: true }); } };
+    into(); requestAnimationFrame(into);
+  }
+  function closeModal(id) {
+    const m = document.getElementById(id); if (!m) return;
+    m.classList.remove('open'); if (!document.querySelector('.modal-overlay.open')) document.body.style.overflow = '';
+    const o = modalOpeners.get(m), a = document.activeElement; modalOpeners.delete(m);
+    if (o && o.isConnected && o !== document.body && (!a || a === document.body || m.contains(a))) o.focus({ preventScroll: true });
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Tab') return;
+    const m = [...document.querySelectorAll('.modal-overlay.open,[aria-modal="true"].open')].pop(); if (!m) return;
+    const f = [...m.querySelectorAll('a[href],button,input,select,textarea,[tabindex]')].filter(el => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length);
+    if (!f.length) { e.preventDefault(); return; }
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey ? i <= 0 : (i === f.length - 1 || (i === -1 && !m.contains(document.activeElement)))) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
+  });
   document.addEventListener('click', e => {
     if (e.target.classList && e.target.classList.contains('modal-overlay') && !e.target.dataset.static) closeModal(e.target.id);
     const x = e.target.closest && e.target.closest('[data-close]'); if (x) closeModal(x.dataset.close);
@@ -264,4 +289,12 @@
   Promise.all([VH.ready, domReady]).then(() => setTimeout(reveal, 0));
 
   window.UI = { toast, openModal, closeModal, productCard, addToCart, popAdded, busy, flash, stars, tint, syncBadge, ICONS, tileOf, photoOf, fadeRow, setTheme, ICON };
+})();
+
+/* The live site's free Netlify plan pins a badge to the bottom right of every page: html.nf-badge lets site.css
+   move our own bottom controls (toasts, the buy bar, the filter panel) above it */
+(() => {
+  const on = () => document.documentElement.classList.add('nf-badge');
+  if (/\.netlify\.app$/.test(location.hostname)) on();
+  else document.addEventListener('DOMContentLoaded', () => { if (document.querySelector('script[data-nf-variant],#nl-badge-frame')) on(); });
 })();

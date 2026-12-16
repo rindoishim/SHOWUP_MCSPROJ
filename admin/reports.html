@@ -4,6 +4,8 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Reports | Vreymar staff portal</title>
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"/>
+<meta name="robots" content="noindex"/>
 <link rel="preconnect" href="https://api.fontshare.com"/>
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin/>
 <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet"/>
@@ -126,7 +128,7 @@ VH.ready.then(function(){
     $('peak').textContent = pk.v?'Best day: '+fmtDate(pk.d)+' · '+peso(pk.v):'';
     // one date label per ~48px, so they never run into each other on a phone
     const every = Math.max(Math.ceil(days/14), Math.ceil(days/Math.max(1, Math.floor($('trend').clientWidth/48))));
-    $('trend').innerHTML = pts.map((p,i)=>`<div class="c" title="${fmtDate(p.d)}: ${peso(p.v)}"><div class="b" style="height:${p.v/max*160}px"></div><div class="d">${i%every===0?p.d.toLocaleDateString('en-PH',{month:'short',day:'numeric'}):'&nbsp;'}</div></div>`).join('');
+    $('trend').innerHTML = pts.map((p,i)=>`<div class="c" role="img" aria-label="${fmtDate(p.d)}: ${peso(p.v)}" title="${fmtDate(p.d)}: ${peso(p.v)}"><div class="b" style="height:${p.v/max*160}px"></div><div class="d">${i%every===0?p.d.toLocaleDateString('en-PH',{month:'short',day:'numeric'}):'&nbsp;'}</div></div>`).join('');
 
     // products & categories
     const pm={}, cm={}, sold={};
@@ -145,7 +147,7 @@ VH.ready.then(function(){
     const sugg = p => Math.max(p.threshold*2 - p.stock, Math.ceil((sold[p.id]||0)/days*14) - p.stock, 1);
     $('restock').innerHTML = low.length ? low.map(p=>`<tr><td><code>${esc(p.sku)}</code></td><td><b>${esc(p.name)}</b></td><td class="muted">${esc(Catalog.category(p.catId).name)}</td><td><span class="badge ${p.stock===0?'b-red':'b-yellow'}">${p.stock} ${esc(VH.unitFor(p.stock, p.unit))}</span></td><td>${p.threshold}</td><td>${sold[p.id]||0}</td><td><b>${sugg(p)}</b></td><td class="r">${peso(sugg(p)*p.cost)}</td></tr>`).join('')+
       `<tr><td colspan="7" class="r"><b>Total estimated purchase cost</b></td><td class="r"><b>${peso(low.reduce((a,p)=>a+sugg(p)*p.cost,0))}</b></td></tr>` : '<tr><td colspan="8" class="empty">Nothing to reorder.</td></tr>';
-    $('csv-stock').onclick = ()=>downloadCSV('vreymar-restock-'+new Date().toISOString().slice(0,10)+'.csv',[['SKU','Product','On hand','Reorder level','Sold in period','Suggested order','Unit cost','Est. cost'],...low.map(p=>[p.sku,p.name,p.stock,p.threshold,sold[p.id]||0,sugg(p),p.cost,(sugg(p)*p.cost).toFixed(2)])]);
+    $('csv-stock').onclick = ()=>downloadCSV('vreymar-restock-'+new Date().toLocaleDateString('en-CA')+'.csv',[['SKU','Product','On hand','Reorder level','Sold in period','Suggested order','Unit cost','Est. cost'],...low.map(p=>[p.sku,p.name,p.stock,p.threshold,sold[p.id]||0,sugg(p),p.cost,(sugg(p)*p.cost).toFixed(2)])]);
 
     $('recent').innerHTML = sales.slice(0,8).map(s=>`<tr><td><code>${esc(s.ref)}</code></td><td class="muted" style="white-space:nowrap">${fmtDateTime(s.at)}</td><td>${s.channel}</td><td>${esc(s.customer)}</td><td>${(n=>n+(n===1?' unit':' units'))(s.items.reduce((a,i)=>a+i.qty,0))}</td><td>${PAY_LABEL[s.pay]||esc(s.pay)}</td><td class="r"><b>${peso(s.total)}</b></td></tr>`).join('') || '<tr><td colspan="7" class="empty">No sales in this period.</td></tr>';
     const slow = Catalog.products().filter(p=>!sold[p.id] && p.stock>0).sort((a,b)=>b.cost*b.stock-a.cost*a.stock);
@@ -153,7 +155,7 @@ VH.ready.then(function(){
       slow.slice(0,12).map(p=>`<span class="badge b-gray" style="margin:0 6px 6px 0;text-transform:none;font-size:12px">${esc(p.name)} · ${p.stock} ${esc(VH.unitFor(p.stock, p.unit))}</span>`).join('') : '<div class="empty">Every stocked product sold at least once. </div>';
 
     printSheet({ days, from, sales, rev, net, units, cogs, pts, pm, cm, pay, chn, low, sugg, sold, slow });
-    $('csv').onclick = ()=>{ downloadCSV('vreymar-sales-'+new Date().toISOString().slice(0,10)+'.csv',[['Ref','Date','Channel','Customer','Items','Net','Total','Payment'],...sales.map(s=>[s.ref,fmtDateTime(s.at),s.channel,s.customer,s.items.map(i=>i.qty+'x '+i.name).join('; '),s.subtotal.toFixed(2),s.total.toFixed(2),PAY_LABEL[s.pay]||s.pay])]); Admin.toast('Exported '+sales.length+' sales.','success'); };
+    $('csv').onclick = ()=>{ downloadCSV('vreymar-sales-'+new Date().toLocaleDateString('en-CA')+'.csv',[['Ref','Date','Channel','Customer','Items','Net','Total','Payment'],...sales.map(s=>[s.ref,fmtDateTime(s.at),s.channel,s.customer,s.items.map(i=>i.qty+'x '+i.name).join('; '),s.subtotal.toFixed(2),s.total.toFixed(2),PAY_LABEL[s.pay]||s.pay])]); Admin.toast('Exported '+sales.length+' sales.','success'); };
   }
   $('range').onchange = render; $('channel').onchange = render;
 

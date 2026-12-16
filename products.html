@@ -4,6 +4,8 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Products | Vreymar Hardware</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml"/>
+<meta name="description" content="Browse Vreymar Hardware in Bagumbong, Caloocan: lumber, cement, plumbing, electrical, paint and tools, with current prices and stock."/>
 <link rel="preconnect" href="https://api.fontshare.com"/>
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin/>
 <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet"/>
@@ -77,7 +79,8 @@
   /* align-self:stretch: with the desktop's "start", newer browsers size the fixed drawer to its content,
      so it ran past the bottom of the screen and could not scroll to the last filters */
   .sidebar{position:fixed;top:8px;left:8px;bottom:8px;align-self:stretch;width:304px;max-width:calc(100% - 56px);max-height:none;background:var(--raised);border:1px solid var(--line);border-radius:var(--r-xl);z-index:450;padding:8px;overscroll-behavior:contain;transform:translateX(calc(-100% - 16px));transition:transform .35s var(--ease-out),visibility .35s;visibility:hidden}
-  .sidebar.open{transform:none;visibility:visible;box-shadow:var(--shadow-dialog)}
+  /* visibility turns on at once when opening, so focus can move into the drawer straight away */
+  .sidebar.open{transform:none;visibility:visible;box-shadow:var(--shadow-dialog);transition:transform .35s var(--ease-out),visibility 0s}
   .sidebar .f-card{border-radius:var(--r-lg)}
   .filter-toggle{display:inline-flex;min-height:44px}
   .drawer-done{display:inline-flex}
@@ -208,6 +211,8 @@ VH.ready.then(function(){
   function syncAvail(){ $('f-avail').querySelectorAll('.chk').forEach(x=>{ const on = x.dataset.v===S.avail; x.classList.toggle('on',on); x.setAttribute('aria-pressed',on); }); }
   function setDrawer(open){
     $('sidebar').classList.toggle('open',open); $('scrim').classList.toggle('open',open); $('filter-toggle').setAttribute('aria-expanded',open);
+    // on phones the filters are a dialog: focus goes in when it opens and back to the Filters button when it closes
+    const sb=$('sidebar'); if(open){ sb.setAttribute('role','dialog'); sb.setAttribute('aria-modal','true'); sb.setAttribute('aria-label','Filters'); const f=sb.querySelector('button,input,select,a[href]'); if(f){ f.focus({preventScroll:true}); setTimeout(()=>{ if(sb.classList.contains('open')&&!sb.contains(document.activeElement)) f.focus({preventScroll:true}); },80); } } else { sb.removeAttribute('role'); sb.removeAttribute('aria-modal'); sb.removeAttribute('aria-label'); if(sb.contains(document.activeElement)) $('filter-toggle').focus(); }
     if(open) setTimeout(()=>{ const f = $('sidebar').querySelector('.chk.on') || $('sidebar').querySelector('button'); if(f) f.focus({preventScroll:true}); }, 50);
   }
 
@@ -275,10 +280,10 @@ VH.ready.then(function(){
     // pager
     const pg = $('pager'); pg.innerHTML='';
     if(pages>1){
-      pg.innerHTML = `<button class="pg" data-p="${S.page-1}" aria-label="Previous page" ${S.page===1?'disabled':''}>←</button>` +
+      pg.innerHTML = `<button class="pg" data-p="${S.page-1}" aria-label="Previous page" ${S.page===1?'disabled':''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;margin:auto"><path d="M15 6l-6 6 6 6"/></svg></button>` +
         pageItems(S.page, pages).map(i => i==='gap' ? '<span class="pg-gap" aria-hidden="true">…</span>' :
           `<button class="pg${i===S.page?' on':''}${i!==S.page && i!==1 && i!==pages?' near':''}" data-p="${i}" aria-label="Page ${i} of ${pages}"${i===S.page?' aria-current="page"':''}>${i}</button>`).join('') +
-        `<button class="pg" data-p="${S.page+1}" aria-label="Next page" ${S.page===pages?'disabled':''}>→</button>`;
+        `<button class="pg" data-p="${S.page+1}" aria-label="Next page" ${S.page===pages?'disabled':''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;margin:auto"><path d="M9 6l6 6-6 6"/></svg></button>`;
     }
     saveState();
   }

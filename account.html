@@ -4,6 +4,8 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>My account | Vreymar Hardware</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml"/>
+<meta name="robots" content="noindex"/>
 <link rel="preconnect" href="https://api.fontshare.com"/>
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin/>
 <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet"/>
@@ -299,7 +301,7 @@ VH.ready.then(function(){
     const list = mine();
     const del = list.filter(o=>o.status==='delivered').length, prog = list.filter(active).length;
     $('st-total').textContent = list.length; $('st-del').textContent = del; $('st-prog').textContent = prog;
-    $('st-spent').textContent = pesoShort(list.filter(o=>o.status!=='cancelled'&&o.status!=='unpaid').reduce((a,o)=>a+o.total,0));
+    $('st-spent').textContent = pesoShort(list.filter(o=>Orders.payInfo(o).state==='paid').reduce((a,o)=>a+o.total,0));
     $('b-orders').style.display = prog?'':'none'; $('b-orders').textContent = prog;
     const act = list.filter(active);
     $('dash-active').innerHTML = act.length ? act.map(o=>orderCard(o,true)).join('') : `<div class="empty" style="background:var(--paper)"><div class="empty-icon">${Art.cat(12)}</div><div class="empty-title">Nothing on the way</div><p style="margin-bottom:16px">Orders you place will show their progress here.</p><a class="btn btn-primary" href="products.html">Shop products</a></div>`;

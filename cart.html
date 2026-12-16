@@ -4,6 +4,9 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>My cart | Vreymar Hardware</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml"/>
+<meta name="description" content="Your Vreymar Hardware cart: review your items, choose delivery or pickup, and check out."/>
+<meta name="robots" content="noindex"/>
 <link rel="preconnect" href="https://api.fontshare.com"/>
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin/>
 <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet"/>
@@ -142,6 +145,7 @@
   <a class="btn btn-outline" href="products.html" id="hdr-shop">Continue shopping</a>
 </div></header>
 
+<main>
 <div class="container layout" data-loading>
   <div>
     <div class="steps" aria-label="Checkout progress">
@@ -160,7 +164,7 @@
     </div></section>
     <section class="card" id="promo-card" aria-labelledby="promo-t"><div class="card-body">
       <h2 class="sec-t" id="promo-t">Promo code</h2>
-      <div class="promo-row"><input class="input" id="promo" placeholder="VREYMAR10" maxlength="20" aria-label="Promo code" aria-describedby="promo-msg"/><button class="btn btn-outline" id="apply-promo">Apply</button></div>
+      <div class="promo-row"><input class="input" id="promo" placeholder="Enter a code" maxlength="20" aria-label="Promo code" aria-describedby="promo-msg"/><button class="btn btn-outline" id="apply-promo">Apply</button></div>
       <div class="promo-msg" id="promo-msg"></div>
       <div class="hint" style="margin-top:8px">Try VREYMAR10, NEWCUST20 or FREESHIP.</div>
     </div></section>
@@ -182,6 +186,8 @@
 </div>
 
 <!-- CHECKOUT -->
+</main>
+
 <div class="modal-overlay" id="co-modal" role="dialog" aria-modal="true" aria-labelledby="co-title" data-static="1">
   <div class="modal" style="width:680px">
     <div class="modal-head"><div><div class="modal-title" id="co-title">Checkout</div><div class="modal-sub" id="co-sub"></div></div><button class="modal-x" id="co-x" aria-label="Close">✕</button></div>
@@ -196,8 +202,8 @@
           </div>
           <div class="grid-2" id="addr-block">
             <div class="field full"><label class="label" for="co-addr">Street address</label><input class="input" id="co-addr" placeholder="House no., street, barangay" autocomplete="street-address"/></div>
-            <div class="field"><label class="label" for="co-city">City or municipality</label><input class="input" id="co-city" placeholder="Caloocan City"/></div>
-            <div class="field"><label class="label" for="co-prov">Province</label><input class="input" id="co-prov" placeholder="Metro Manila"/></div>
+            <div class="field"><label class="label" for="co-city">City or municipality</label><input class="input" id="co-city" placeholder="Caloocan City" autocomplete="address-level2"/></div>
+            <div class="field"><label class="label" for="co-prov">Province</label><input class="input" id="co-prov" placeholder="Metro Manila" autocomplete="address-level1"/></div>
           </div>
           <div class="field" style="margin:0"><label class="label" for="co-notes" id="co-notes-l">Notes for the rider (optional)</label><textarea class="textarea" id="co-notes" style="min-height:64px" placeholder="Landmarks, gate instructions…"></textarea></div>
         </div>
@@ -233,7 +239,7 @@
 
         <div class="sec" style="margin-bottom:4px">
           <div class="co-sum" id="co-sum"></div>
-          <label class="terms"><input type="checkbox" id="co-terms"/><span>I agree to the <a href="about.html#terms" target="_blank">Terms & Conditions</a>, including what happens if an item becomes unavailable, and the <a href="about.html#policy" target="_blank">Return & Replacement Policy</a>.</span></label>
+          <label class="terms"><input type="checkbox" id="co-terms"/><span>I agree to the <a href="about.html#terms" target="_blank" rel="noopener">Terms & Conditions</a>, including what happens if an item becomes unavailable, and the <a href="about.html#policy" target="_blank" rel="noopener">Return & Replacement Policy</a>.</span></label>
         </div>
       </div>
       <div id="co-done" style="display:none"></div>

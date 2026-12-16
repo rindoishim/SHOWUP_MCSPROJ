@@ -943,13 +943,15 @@
     },
     totals(promoCode, method) {
       const lines = Cart.lines();
-      const subtotal = lines.reduce((a, l) => a + l.line, 0);
+      // every amount is rounded to the centavo, and the total is the sum of the rounded lines, so the receipt adds up
+      const r2 = n => Math.round(n * 100) / 100;
+      const subtotal = r2(lines.reduce((a, l) => a + l.line, 0));
       const promo = promoCode && PROMOS[promoCode] && !promoProblem(promoCode) ? PROMOS[promoCode] : null;
-      const discount = promo ? subtotal * promo.pct / 100 : 0;
-      const after = subtotal - discount;
+      const discount = promo ? r2(subtotal * promo.pct / 100) : 0;
+      const after = r2(subtotal - discount);
       const fee = !lines.length || method === 'pickup' || (promo && promo.freeShip) || subtotal >= RULES.FREE_DELIVERY_MIN ? 0 : RULES.DELIVERY_FEE;
-      const vat = after * RULES.VAT;
-      return { lines, subtotal, discount, after, fee, vat, total: after + vat + fee, promo };
+      const vat = r2(after * RULES.VAT);
+      return { lines, subtotal, discount, after, fee, vat, total: r2(after + vat + fee), promo };
     }
   };
 
@@ -1197,7 +1199,8 @@
 
   /* ---------- CSV export ---------- */
   function downloadCSV(filename, rows) {
-    const csv = rows.map(r => r.map(v => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\n');
+    // a cell that starts with = + - or @ would run as a formula in Excel: a leading ' keeps it as plain text
+    const csv = rows.map(r => r.map(v => { let s = String(v == null ? '' : v); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s) && !/^[-+]?\d+(\.\d+)?$/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
     a.download = filename; document.body.appendChild(a); a.click(); a.remove();

@@ -4,6 +4,8 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 <title>Product | Vreymar Hardware</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml"/>
+<meta name="description" content="Product details, measurements, price and stock at Vreymar Hardware, Bagumbong, Caloocan."/>
 <link rel="preconnect" href="https://api.fontshare.com"/>
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin/>
 <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet"/>
@@ -40,7 +42,7 @@
 .shot-src a{color:inherit}
 @media (hover:none){ .nav-btn{display:none} }
 .shot-badge{position:absolute;left:14px;top:14px;height:30px;padding:0 12px;border-radius:var(--r-pill);display:flex;align-items:center;font-size:14px;font-weight:600}
-.shot-badge.sale{background:var(--danger);color:#fff}
+.shot-badge.sale{background:var(--danger);color:var(--on-status)}
 .shot-badge.out{background:var(--fill);color:var(--on-fill)}
 .thumbs{display:flex;gap:8px;margin-top:8px;overflow-x:auto;scrollbar-width:none}
 .thumbs::-webkit-scrollbar{display:none}
@@ -63,7 +65,7 @@
 .price-box .was{font-size:16px;color:var(--muted);text-decoration:line-through;font-variant-numeric:tabular-nums}
 .price-box .now{font-size:clamp(32px,3.4vw,42px);font-weight:600;letter-spacing:-.05em;line-height:1;font-variant-numeric:tabular-nums}
 .price-box .per{font-size:15px;color:var(--ink-2)}
-.price-box .off{height:24px;padding:0 9px;border-radius:var(--r-pill);background:var(--danger);color:#fff;font-size:13px;font-weight:600;display:inline-flex;align-items:center}
+.price-box .off{height:24px;padding:0 9px;border-radius:var(--r-pill);background:var(--danger);color:var(--on-status);font-size:13px;font-weight:600;display:inline-flex;align-items:center}
 .price-box .vat{flex-basis:100%;font-size:13px;color:var(--ink-2)}
 
 /* labelled rows, the marketplace way: label on the left, details on the right */
@@ -256,7 +258,7 @@ VH.ready.then(function(){
   $('shot').dataset.tile = tile;
   track.innerHTML = (photos.length ? photos : ['']).map((src, i) =>
     `<div class="slide" role="group" aria-roledescription="slide" aria-label="${i + 1} of ${n}">${src ? `<img src="${esc(src)}" alt="${i ? '' : esc(p.name)}" ${i ? 'loading="lazy"' : ''} draggable="false" onerror="this.remove()"/>` : ''}${Art.cat(artCat)}</div>`).join('');
-  $('sh-badge').outerHTML = st.key === 'out' ? '<span class="shot-badge out">Out of stock</span>' : off ? `<span class="shot-badge sale">${off}% off</span>` : '';
+  $('sh-badge').outerHTML = st.key === 'out' ? '<span class="shot-badge out">Out of stock</span>' : ''; // a sale shows once, beside the price
   let cur = 0;
   function mark(i){
     cur = i;
@@ -335,7 +337,7 @@ VH.ready.then(function(){
     const v = Math.max(1, Math.min(Math.floor(+qty.value) || 1, Math.max(1, p.stock)));
     $('avail').textContent = out ? 'Out of stock' : st.key === 'low' ? 'Only ' + VH.qtyUnit(p.stock, p.unit) + ' left' : VH.qtyUnit(p.stock, p.unit) + ' available';
     $('avail').className = 'avail' + (out ? ' stock-out' : st.key === 'low' ? ' stock-low' : '');
-    $('line-sub').innerHTML = `${peso(p.price)} × ${v} = <b>${peso(p.price * v)}</b> before VAT`;
+    $('line-sub').innerHTML = p.stock > 0 ? `${peso(p.price)} × ${v} = <b>${peso(p.price * v)}</b> before VAT` : '';
     const bulk = p.price * v >= RULES.BULK_MIN;
     $('bulk').hidden = !bulk;
     if (bulk) $('bulk').textContent = `Orders of ${pesoShort(RULES.BULK_MIN)} and up must be booked at least ${RULES.BULK_LEAD_DAYS} days ahead so we can reserve the stock.`;
@@ -373,7 +375,7 @@ VH.ready.then(function(){
     ['Category', `<a href="products.html?cat=${cat.id}">${esc(cat.name)}</a>`],
     ['Brand', esc(p.brand || 'Generic')],
     ['SKU', esc(p.sku)],
-    ['Sold by', 'Per ' + esc(p.unit)],
+    ['Unit', esc(p.unit)],
     ...measures,
     ['Stock', out ? 'Out of stock' : esc(VH.qtyUnit(p.stock, p.unit))],
     ['Where in store', esc(p.location || '-')],

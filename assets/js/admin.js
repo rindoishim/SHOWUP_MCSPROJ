@@ -72,7 +72,29 @@
     if (e.target.classList && e.target.classList.contains('modal-overlay')) closeModal(e.target);
     const c = e.target.closest && e.target.closest('[data-close]'); if (c) closeModal(c.dataset.close);
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = [...document.querySelectorAll('.modal-overlay.open')].pop(); if (m) closeModal(m); } });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { const m = [...document.querySelectorAll('.modal-overlay.open')].pop(); if (m) closeModal(m); }
+    if (e.key === 'Tab') trapTab(e);
+  });
+  /* Tab and Shift+Tab stay inside the open dialog, so keyboard focus can't wander to the page behind it */
+  function trapTab(e) {
+    const m = [...document.querySelectorAll('.modal-overlay.open')].pop(); if (!m) return;
+    const f = [...m.querySelectorAll('a[href],button,input,select,textarea,[tabindex]')].filter(el => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1], a = document.activeElement;
+    if (!m.contains(a)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && a === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); }
+  }
+  /* tabs say which one is selected, not only show it */
+  function tabAria() {
+    document.querySelectorAll('.tabs').forEach(list => {
+      list.setAttribute('role', 'tablist');
+      const tabs = [...list.querySelectorAll('.tab')];
+      const sync = () => tabs.forEach(t => { t.setAttribute('role', 'tab'); t.setAttribute('aria-selected', t.classList.contains('on') ? 'true' : 'false'); });
+      sync(); tabs.forEach(t => new MutationObserver(sync).observe(t, { attributes: true, attributeFilter: ['class'] }));
+    });
+  }
 
   /* Confirm dialog that returns a Promise<boolean>. With info set it is a plain notice: one button, no Cancel. */
   function confirmDlg(title, msg, okLabel, danger, info) {
@@ -180,6 +202,15 @@
         <div class="tb-user" id="tb-user"><button type="button" class="tb-user-btn" id="tb-user-btn" aria-haspopup="true" aria-expanded="false" aria-controls="tb-menu" aria-label="Account: ${esc(Auth.fullName(user))}, ${ROLES[user.role]}"><span class="avatar" aria-hidden="true">${esc(Auth.initials(user))}</span><span><span class="tb-uname">${esc(Auth.fullName(user))}</span><span class="tb-urole">${ROLES[user.role]}</span></span></button>
           <div class="tb-menu" id="tb-menu"><button type="button" id="tb-pw">Change password</button><hr/><button type="button" id="tb-logout" style="color:var(--danger)">Sign out</button></div></div></div>`;
     sb.after(tb);
+    // skip link: the first Tab stop, so keyboard users can jump past the menu
+    const skip = document.createElement('a'); skip.className = 'skip-link'; skip.href = '#main'; skip.textContent = 'Skip to content';
+    skip.onclick = e => { const m = document.getElementById('main'); if (!m) return; e.preventDefault(); m.tabIndex = -1; m.focus(); };
+    document.body.prepend(skip);
+    tabAria();
+    // signed out or deactivated in another tab: leave the portal the next time this tab is used
+    const recheck = () => { if (!Auth.current()) location.replace('../login.html?next=' + encodeURIComponent('admin/' + page)); };
+    window.addEventListener('focus', recheck);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) recheck(); });
 
     document.getElementById('burger').onclick = () => document.body.classList.toggle('sb-open');
     const ub = document.getElementById('tb-user-btn'), menu = document.getElementById('tb-menu');

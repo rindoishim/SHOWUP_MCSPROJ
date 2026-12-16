@@ -4,6 +4,8 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Orders & deliveries | Vreymar staff portal</title>
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"/>
+<meta name="robots" content="noindex"/>
 <link rel="preconnect" href="https://api.fontshare.com"/>
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin/>
 <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet"/>
@@ -121,7 +123,7 @@ VH.ready.then(function(){
   function stats(){
     const o = Orders.all(); const reps = Replacements.all();
     const c = s => o.filter(x=>x.status===s).length;
-    const todayStr = new Date().toISOString().slice(0,10);
+    const todayStr = new Date().toLocaleDateString('en-CA'); // the local date, not UTC (Manila is 8 hours ahead)
     // per-status counts live on the filter buttons below, so the cards only show what those don't
     $('stats').innerHTML = `
       <div class="stat blue"><div class="stat-l">In progress</div><div class="stat-v">${c('confirmed')+c('preparing')+c('out')}</div></div>
@@ -132,6 +134,9 @@ VH.ready.then(function(){
     $('stf').innerHTML = F.map(([k,l])=>`<button type="button" data-f="${k}" class="${stf===k?'on':''}" aria-pressed="${stf===k}">${l}<span>${k==='all'?o.length:k==='active'?o.filter(x=>!['delivered','cancelled'].includes(x.status)).length:c(k)}</span></button>`).join('');
   }
 
+  /* an empty list says why: the search, or nothing in this view */
+  function emptyRow(){ const q=$('q').value.trim(); return '<tr><td colspan="8" class="empty"><div class="ic"></div>'+(q ? 'No orders match “'+esc(q)+'”. <button type="button" class="btn btn-ghost btn-sm" id="q-clear">Clear search</button>' : 'No orders in this view.')+'</td></tr>'; }
+  document.addEventListener('click', e=>{ if(e.target.id==='q-clear'){ $('q').value=''; renderOrders(); $('q').focus(); } });
   function filtered(){
     const q = $('q').value.trim().toLowerCase();
     return sorted().filter(o=>(stf==='all'||(stf==='active'?!['delivered','cancelled'].includes(o.status):o.status===stf)) && (!q || [o.ref,o.customer,o.phone,o.email,o.payRef,o.receipt].join(' ').toLowerCase().includes(q)));
@@ -144,7 +149,7 @@ VH.ready.then(function(){
       <td style="font-size:12.5px;${late?'color:var(--danger);font-weight:700':''}">${o.schedule?fmtDate(o.schedule.date+'T00:00:00')+'<br><span class="muted">'+esc(o.schedule.slot)+'</span>':'-'}${late?' · overdue':''}</td>
       <td style="font-size:12.5px">${payCell(o)}</td>
       <td class="r"><b>${peso(o.total)}</b></td><td><span class="badge ${SB[o.status]}">${statusLabel(o)}</span></td>
-      <td><button class="btn btn-ghost btn-sm" data-open="${o.ref}">View</button></td></tr>`; }).join('') : '<tr><td colspan="8" class="empty"><div class="ic"></div>No orders in this view.</td></tr>';
+      <td><button class="btn btn-ghost btn-sm" data-open="${o.ref}">View</button></td></tr>`; }).join('') : emptyRow();
   }
   $('stf').onclick = e=>{ const b=e.target.closest('[data-f]'); if(b){ stf=b.dataset.f; stats(); renderOrders(); } };
   $('q').oninput = renderOrders;
@@ -215,7 +220,7 @@ VH.ready.then(function(){
     };
     const c = $('om-cancel'); if(c) c.onclick = async ()=>{
       if(!await Admin.confirm('Cancel '+o.ref+'?','Reserved stock will be returned to inventory. Let the customer know about any refund.','Cancel order',true)) return;
-      Orders.setStatus(o.ref,'cancelled',me); Admin.toast(o.ref+' cancelled; stock restored.','danger'); refresh(); openOrder(o.ref);
+      Orders.setStatus(o.ref,'cancelled',me); Admin.toast(o.ref+' cancelled; stock restored.'); refresh(); openOrder(o.ref);
     };
     Admin.openModal('om');
   }
@@ -276,7 +281,7 @@ VH.ready.then(function(){
     const note = $('rm-note').value.trim();
     if(repAction.action==='reject'){
       if(!note) return Admin.toast('Tell the customer why it was rejected.','warn');
-      Replacements.setStatus(r.ticket,'rejected',note,me); Admin.toast(r.ticket+' rejected.','danger');
+      Replacements.setStatus(r.ticket,'rejected',note,me); Admin.toast(r.ticket+' rejected.');
     } else {
       const res = Replacements.approve(r.ticket, note, me);
       Admin.toast(r.ticket+': '+Replacements.label(res.status)+'.', 'success');
@@ -284,7 +289,7 @@ VH.ready.then(function(){
     Admin.closeModal('rm'); refresh();
   };
 
-  $('csv').onclick = ()=>{ const l=filtered(); downloadCSV('vreymar-orders-'+new Date().toISOString().slice(0,10)+'.csv', [['Ref','Placed','Customer','Phone','Address','Delivery date','Slot','Payment','Payment status','Pay ref no.','Receipt no.','Subtotal','Discount','Delivery','VAT','Total','Status'], ...l.map(o=>[o.ref,fmtDateTime(o.placedAt),o.customer,o.phone,o.address,o.schedule?o.schedule.date:'',o.schedule?o.schedule.slot:'',PAY_LABEL[o.pay],Orders.payInfo(o).text,o.payRef||'',o.receipt||'',o.subtotal.toFixed(2),(o.discount||0).toFixed(2),o.fee.toFixed(2),o.vat.toFixed(2),o.total.toFixed(2),ORDER_LABEL[o.status]])]); Admin.toast('Exported '+l.length+' orders.','success'); };
+  $('csv').onclick = ()=>{ const l=filtered(); downloadCSV('vreymar-orders-'+new Date().toLocaleDateString('en-CA')+'.csv', [['Ref','Placed','Customer','Phone','Address','Delivery date','Slot','Payment','Payment status','Pay ref no.','Receipt no.','Subtotal','Discount','Delivery','VAT','Total','Status'], ...l.map(o=>[o.ref,fmtDateTime(o.placedAt),o.customer,o.phone,o.address,o.schedule?o.schedule.date:'',o.schedule?o.schedule.slot:'',PAY_LABEL[o.pay],Orders.payInfo(o).text,o.payRef||'',o.receipt||'',o.subtotal.toFixed(2),(o.discount||0).toFixed(2),o.fee.toFixed(2),o.vat.toFixed(2),o.total.toFixed(2),ORDER_LABEL[o.status]])]); Admin.toast('Exported '+l.length+' orders.','success'); };
 
   function refresh(){ stats(); renderOrders(); renderDeliv(); renderReps(); }
   refresh();

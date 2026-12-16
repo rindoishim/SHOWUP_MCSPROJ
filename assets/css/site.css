@@ -44,7 +44,7 @@
   /* status */
   --success:oklch(49% .13 150); --success-tint:oklch(94.5% .04 150);
   --danger:oklch(51.5% .19 27);   --danger-tint:oklch(95% .03 27);
-  --warn:oklch(57% .15 45);     --warn-tint:oklch(95% .035 60);
+  --warn:oklch(57% .15 45);     --warn-tint:oklch(95% .035 60); --warn-ink:oklch(50% .14 45); --on-status:#fff;
   --info:oklch(52% .15 258);    --info-tint:oklch(95% .03 258);
   /* specimen tiles: each category on the colour of its material */
   --tile-concrete:oklch(90.5% .008 250);
@@ -100,7 +100,7 @@
   --accent-tint:oklch(34% .06 86);
   --success:oklch(74% .14 150); --success-tint:oklch(30% .05 150);
   --danger:oklch(72% .16 27);   --danger-tint:oklch(31% .06 27);
-  --warn:oklch(76% .13 55);     --warn-tint:oklch(31% .05 55);
+  --warn:oklch(76% .13 55);     --warn-tint:oklch(31% .05 55); --warn-ink:var(--warn); --on-status:oklch(20% .02 255); --purple:oklch(74% .13 290); /* status colours are light here, so text on them is dark */
   --info:oklch(74% .12 258);    --info-tint:oklch(30% .05 258);
   --tile-concrete:oklch(80% .006 250);
   --tile-steel:oklch(79% .02 238);
@@ -210,7 +210,7 @@ h1 svg,h2 svg,h3 svg{--stroke:2.25}
 .btn-ghost-light{background:oklch(100% 0 0 / .1);color:#fff;box-shadow:inset 0 0 0 1px oklch(100% 0 0 / .25)}
 .btn-ghost-light:hover{background:oklch(100% 0 0 / .18)}
 .btn-danger{background:transparent;color:var(--danger);box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--danger) 45%,transparent)}
-.btn-danger:hover{background:var(--danger);color:#fff}
+.btn-danger:hover{background:var(--danger);color:var(--on-status)}
 .btn-sm{min-height:36px;padding:0 15px;font-size:14px}
 .btn-block{width:100%}
 .btn:disabled{opacity:.42;cursor:not-allowed;transform:none;filter:none}
@@ -277,8 +277,8 @@ html .p-img img,html .qv-img img,html .ci-img img,html .spec .tile img,html .sli
 .pbadge{font-size:12px;font-weight:500;padding:4px 10px;border-radius:var(--r-pill)}
 .pb-new,.pb-out{background:var(--fill);color:var(--on-fill)}
 .pb-sale{background:var(--accent);color:var(--on-accent)}
-.pb-hot{background:var(--danger);color:#fff}
-.pb-low{background:var(--warn);color:#fff}
+.pb-hot{background:var(--danger);color:var(--on-status)}
+.pb-low{background:var(--warn);color:var(--on-status)}
 .p-body{padding:14px 8px 6px;display:flex;flex-direction:column;flex:1}
 .p-cat{font-size:13px;font-weight:500;color:var(--muted);margin-bottom:3px}
 .p-name{font-family:var(--font-head);font-size:17px;font-weight:500;line-height:1.25;letter-spacing:-.015em;color:var(--ink);margin-bottom:4px}
@@ -289,18 +289,18 @@ html .p-img img,html .qv-img img,html .ci-img img,html .spec .tile img,html .sli
 .p-price small{font-family:var(--font-body);font-size:13px;font-weight:400;letter-spacing:0;color:var(--muted)}
 .p-orig{font-size:13px;color:var(--muted);display:block;margin-top:4px}
 .p-stock{font-size:13px;font-weight:500;margin-top:10px}
-.p-stock.in{color:var(--success)}.p-stock.low{color:var(--warn)}.p-stock.out{color:var(--danger)}
+.p-stock.in{color:var(--success)}.p-stock.low{color:var(--warn-ink)}.p-stock.out{color:var(--danger)}
 .p-add{width:42px;height:42px;border:0;border-radius:var(--r-pill);background:var(--fill);color:var(--on-fill);cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;position:relative;transition:background-color .2s,transform .15s var(--ease)}
 .p-add:hover{background:var(--accent);color:var(--on-accent)}
 .p-add:active{transform:scale(.9)}
-.p-add.added{background:var(--success);color:#fff}
+.p-add.added{background:var(--success);color:var(--on-status)}
 .p-add:disabled{background:var(--hover-2);color:var(--muted);cursor:not-allowed}
 .p-add svg{margin:auto}
 .p-card.is-out .p-img .art,.p-card.is-out .p-img img{opacity:.45;filter:grayscale(1)}
 
 /* ── DIALOGS: they float, so they get the one real shadow ── */
-.modal-overlay{position:fixed;inset:0;background:oklch(18% .02 255 / .5);z-index:400;display:flex;align-items:center;justify-content:center;padding:16px;opacity:0;pointer-events:none;transition:opacity .25s var(--ease)}
-.modal-overlay.open{opacity:1;pointer-events:auto;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.modal-overlay{position:fixed;inset:0;background:oklch(18% .02 255 / .5);z-index:400;display:flex;align-items:center;justify-content:center;padding:16px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s var(--ease),visibility 0s linear .25s}
+.modal-overlay.open{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .25s var(--ease),visibility 0s;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
 .modal{background:var(--raised);border:1px solid var(--line);border-radius:var(--r-xl);width:640px;max-width:100%;max-height:92vh;max-height:92dvh;overflow-y:auto;box-shadow:var(--shadow-dialog);transform:translateY(16px) scale(.98);transition:transform .35s var(--ease-out)}
 .modal-overlay.open .modal{transform:none}
 .modal-head{position:sticky;top:0;z-index:2;background:var(--raised);padding:24px 24px 14px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
@@ -314,14 +314,14 @@ html .p-img img,html .qv-img img,html .ci-img img,html .spec .tile img,html .sli
 /* ── STATUS: sentence case with a small round marker ── */
 .pill{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:500;white-space:nowrap;color:var(--ink)}
 .pill::before{content:'';width:8px;height:8px;border-radius:50%;background:currentColor;flex-shrink:0}
-.st-unpaid{color:var(--warn)}.st-pending{color:var(--ink-2)}.st-confirmed{color:var(--info)}.st-preparing{color:var(--purple)}.st-out{color:var(--purple)}
+.st-unpaid{color:var(--warn-ink)}.st-pending{color:var(--ink-2)}.st-confirmed{color:var(--info)}.st-preparing{color:var(--purple)}.st-out{color:var(--purple)}
 .st-delivered,.st-completed{color:var(--success)}.st-cancelled{color:var(--muted)}
-.st-waiting{color:var(--warn)}.st-processing,.st-refunding{color:var(--info)}.st-rejected{color:var(--danger)}
+.st-waiting{color:var(--warn-ink)}.st-processing,.st-refunding{color:var(--info)}.st-rejected{color:var(--danger)}
 
 /* ── TOAST ── */
 .toast-wrap{position:fixed;bottom:20px;right:20px;z-index:999;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
 .toast{background:var(--fill);color:var(--on-fill);padding:13px 18px;border-radius:var(--r-md);font-size:15px;font-weight:500;max-width:380px;box-shadow:var(--shadow-float);animation:toastIn .4s var(--ease-out);pointer-events:auto}
-.toast.success{background:var(--success);color:#fff}.toast.danger{background:var(--danger);color:#fff}.toast.warn{background:var(--warn);color:#fff}
+.toast.success{background:var(--success);color:var(--on-status)}.toast.danger{background:var(--danger);color:var(--on-status)}.toast.warn{background:var(--warn);color:var(--on-status)}
 .toast.out{animation:toastOut .25s var(--ease) forwards}
 @keyframes toastIn{from{opacity:0;transform:translateY(14px) scale(.96);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
 @keyframes toastOut{to{opacity:0;transform:translateY(8px);filter:blur(4px)}}
@@ -362,7 +362,7 @@ html .p-img img,html .qv-img img,html .ci-img img,html .spec .tile img,html .sli
 .js .reveal.visible>*:nth-child(3){transition-delay:.14s}
 .js .reveal.visible>*:nth-child(4){transition-delay:.21s}
 .js .reveal.visible>*:nth-child(n+5){transition-delay:.28s}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}.js .reveal>*{opacity:1;transform:none;filter:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}html{scroll-behavior:auto}.js .reveal>*{opacity:1;transform:none;filter:none}}
 
 /* browser surfaces carry the design too */
 html{scrollbar-color:var(--hover-2) transparent}
@@ -399,7 +399,7 @@ html{scrollbar-color:var(--hover-2) transparent}
   .p-body{padding:10px 4px 4px}
   .p-name{font-size:15px}
   .p-price{font-size:18px}
-  .p-add{width:40px;height:40px}
+  .p-add{width:44px;height:44px}
   .modal{border-radius:var(--r-lg)}
   .modal-head{padding:18px 16px 10px}.modal-body{padding:6px 16px 18px}.modal-foot{padding:12px 16px}
   .modal-title{font-size:24px}
@@ -476,5 +476,17 @@ html .footer,html .slip-sec,html .pay-col.key{background-image:var(--tex-speck-l
 /* phones: footer links get a full-size tap area instead of a 20px line */
 @media (max-width:560px){.f-links{gap:0}.f-links a{display:inline-block;padding:10px 0}.f-contact a{display:inline-block;padding:8px 0}.footer-bottom a{display:inline-block;padding:10px 0}}
 /* phones: small buttons and quantity steppers keep a 40px tap area */
-@media (max-width:600px){.btn-sm{min-height:40px}.qty-btn{width:40px;min-height:40px}}
+@media (max-width:600px){.btn-sm{min-height:44px}.qty-btn{width:44px;min-height:44px}.nav-icon-btn,.nav-burger,.theme-btn{width:44px;height:44px}}
 .cart-count[hidden]{display:none}
+
+/* skip link: the first Tab stop on every page, shown only while it has focus */
+.skip-link{position:fixed;left:12px;top:-64px;z-index:1000;padding:10px 16px;border-radius:var(--r-pill);background:var(--ink);color:var(--paper);font-size:14px;font-weight:600;text-decoration:none}
+.skip-link:focus{top:12px}
+main:focus,.modal:focus{outline:none}
+/* The live site's free Netlify plan pins a 197 x 64 px badge to the bottom right of every page (site.js sets html.nf-badge).
+   Our own bottom controls sit above it, and pages end with room to scroll clear of it. */
+.nf-badge .toast-wrap{bottom:84px}
+.nf-badge .footer::after{content:'';display:block;height:56px;grid-column:1/-1}
+.nf-badge .buy-bar{padding-bottom:calc(74px + env(safe-area-inset-bottom,0px))}
+@media (max-width:900px){.nf-badge body[data-page="products"] .sidebar{bottom:72px}}
+@media (max-width:560px){.nf-badge main.right{padding-bottom:72px}}

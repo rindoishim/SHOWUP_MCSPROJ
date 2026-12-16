@@ -4,6 +4,8 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Point of sale | Vreymar staff portal</title>
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"/>
+<meta name="robots" content="noindex"/>
 <link rel="preconnect" href="https://api.fontshare.com"/>
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin/>
 <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet"/>
@@ -60,7 +62,7 @@ html .t-img img{mix-blend-mode:normal}
 /* after a sale, the new lower counts pulse once */
 @keyframes stkDown{0%{background:var(--accent-tint);box-shadow:0 0 0 3px var(--accent-tint)}100%{background:transparent;box-shadow:0 0 0 3px transparent}}
 .t-stock.just-down{border-radius:4px;animation:stkDown 1.6s ease-out}
-.t-badge{position:absolute;top:10px;right:10px;font-size:11px;font-weight:500;height:20px;padding:0 8px;border-radius:var(--r-pill);display:flex;align-items:center;color:#fff}
+.t-badge{position:absolute;top:10px;right:10px;font-size:11px;font-weight:500;height:20px;padding:0 8px;border-radius:var(--r-pill);display:flex;align-items:center;color:var(--on-status)}
 .tile-wrap{display:flex;flex-direction:column}
 .tile-wrap .tile{flex:1}
 /* in the sale: tile and bar share one 14px outline */
@@ -71,7 +73,7 @@ html .t-img img{mix-blend-mode:normal}
 .t-bar button{min-width:40px;height:34px;border:0;border-radius:var(--r-sm);background:var(--paper);font-size:18px;font-weight:500;cursor:pointer;color:var(--ink);transition:background-color .15s,color .15s}
 .t-bar button:hover{background:var(--accent);color:var(--on-accent)}
 .t-bar .t-minus.last{font-size:13px;color:var(--danger);padding:0 10px}
-.t-bar .t-minus.last:hover{background:var(--danger);color:#fff}
+.t-bar .t-minus.last:hover{background:var(--danger);color:var(--on-status)}
 .t-count{text-align:center;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
 /* the sale: a raised panel on the right */
 /* the sale panel scrolls as one piece on short screens; the pay button stays pinned to its bottom */
@@ -315,12 +317,13 @@ VH.ready.then(function(){
     const t=e.target.closest('.tile'); if(t){ add(+t.dataset.id); keepFocus(e, '#tiles .tile[data-id="'+t.dataset.id+'"]'); }
   };
   $('q').oninput = renderTiles; $('sort').onchange = renderTiles;
-  $('q').onkeydown = e=>{ if(e.key!=='Enter') return; const v=$('q').value.trim().toUpperCase(); const p=Catalog.bySku(v) || (list().length===1?list()[0]:null); if(p){ add(p.id); $('q').value=''; renderTiles(); } else Admin.toast('No product with SKU '+v,'warn'); };
+  $('q').onkeydown = e=>{ if(e.key!=='Enter') return; const v=$('q').value.trim().toUpperCase(); const p=Catalog.bySku(v) || (list().length===1?list()[0]:null); if(p){ if(add(p.id)===false) return; $('q').value=''; renderTiles(); } else Admin.toast('No product with SKU '+v,'warn'); };
 
   function add(id, n){
-    const p = Catalog.product(id); if(!p||p.stock<=0) return;
+    const p = Catalog.product(id); if(!p) return false;
+    if(p.stock<=0){ Admin.toast(p.name+' is out of stock.','warn'); return false; }
     const ex = cart.find(x=>x.id===id); const want = (ex?ex.qty:0)+(n||1);
-    if(want>p.stock){ Admin.toast('Only '+VH.qtyUnit(p.stock, p.unit)+' in stock.','warn'); return; }
+    if(want>p.stock){ Admin.toast('Only '+VH.qtyUnit(p.stock, p.unit)+' in stock.','warn'); return false; }
     if(ex) ex.qty=want; else cart.push({id,qty:want});
     renderCart(); renderTiles(); const tl=document.querySelector('.tile[data-id="'+id+'"]'); if(tl){ tl.classList.add('just-added'); } const st=document.getElementById('s-total').parentElement; st.classList.remove('flash'); void st.offsetWidth; st.classList.add('flash');
   }
@@ -420,7 +423,7 @@ VH.ready.then(function(){
     for(const l of t.lines){ const p=Catalog.product(l.id); if(l.qty>p.stock) return Admin.toast(l.name+': only '+p.stock+' left.','danger'); }
     let tendered = t.total, ref = '';
     if(pay==='cash'){ tendered = +$('tendered').value||0; if(tendered < t.total-0.005) { $('tendered').focus(); return Admin.toast('Insufficient cash tendered.','danger'); } }
-    else { ref = $('payref').value.trim(); if(!/^\d{6,20}$/.test(ref)){ $('payref').focus(); return Admin.toast('Enter the '+PAY_LABEL[pay]+' reference number.','danger'); } }
+    else { ref = $('payref').value.trim().toUpperCase(); const refOk = pay==='gcash' ? /^\d{13}$/ : /^[A-Z0-9]{6,20}$/; if(!refOk.test(ref)){ $('payref').focus(); return Admin.toast(pay==='gcash' ? 'Enter the 13-digit GCash reference number.' : 'Enter the '+PAY_LABEL[pay]+' reference number: 6 to 20 letters or numbers.','danger'); } }
     // everything checks out: show the summary, record only after the cashier confirms
     pending = { t, tendered, ref };
     const units = t.lines.reduce((a,l)=>a+l.qty,0);
@@ -481,7 +484,7 @@ VH.ready.then(function(){
   }
   ['tx-q','tx-pay','tx-range'].forEach(id=>$(id).addEventListener(id==='tx-q'?'input':'change', renderTx));
   $('tx-body').onclick = e=>{ const b=e.target.closest('[data-rc]'); if(b) showReceipt(Sales.all().find(t=>t.ref===b.dataset.rc)); };
-  $('tx-csv').onclick = ()=>{ const l=txList(); downloadCSV('vreymar-transactions-'+new Date().toISOString().slice(0,10)+'.csv', [['Ref','Date','Customer','Items','Subtotal','Discount','VAT','Total','Method','Reference','Cashier'], ...l.map(t=>[t.ref,fmtDateTime(t.at),t.customer,t.items.map(i=>i.qty+'x '+i.name).join('; '),t.subtotal.toFixed(2),(t.discount||0).toFixed(2),t.vat.toFixed(2),t.total.toFixed(2),PAY_LABEL[t.payMethod],t.payRef||'',t.cashier])]); Admin.toast('Exported '+l.length+' transactions.','success'); };
+  $('tx-csv').onclick = ()=>{ const l=txList(); downloadCSV('vreymar-transactions-'+new Date().toLocaleDateString('en-CA')+'.csv', [['Ref','Date','Customer','Items','Subtotal','Discount','VAT','Total','Method','Reference','Cashier'], ...l.map(t=>[t.ref,fmtDateTime(t.at),t.customer,t.items.map(i=>i.qty+'x '+i.name).join('; '),t.subtotal.toFixed(2),(t.discount||0).toFixed(2),t.vat.toFixed(2),t.total.toFixed(2),PAY_LABEL[t.payMethod],t.payRef||'',t.cashier])]); Admin.toast('Exported '+l.length+' transactions.','success'); };
 
   function todayChips(){
     const todayTx = Sales.all().filter(t=>new Date(t.at).toDateString()===new Date().toDateString());
