@@ -27,7 +27,7 @@ Then open http://localhost:8080. The site starts at the sign-in page: customers 
 - `home.html`: home page with the live estimate slip
 - `products.html`: catalog with search, aisle, price and stock filters, sorting (including most bought) and live stock. The filters stay in the link, so Back, refresh or a shared link shows the same list.
 - `product.html`: one product with photos, price, stock, delivery and pickup details, its measurements, items from the same aisle and items customers bought with it
-- `estimate.html`: Estimate AI. Describe the project, give the area and budget, and optionally add blueprint and spec details. You get a priced bill of materials that you can edit and add to the cart in one click.
+- `estimate.html`: Estimate AI. Describe the project, give the area and budget, and add the plan and site details. Google Gemini reads the description (see "Estimate AI (Google Gemini)" below), and you get a priced bill of materials that you can edit and add to the cart in one click.
 - `cart.html`: cart, delivery or free store pickup, promo codes (`VREYMAR10`, `NEWCUST20`, `FREESHIP`) and checkout. Checkout has a delivery calendar with time slots and fully booked days, plus Cash on Delivery, GCash QR or Maya QR with the payment's reference number (a screenshot is optional). Bulk orders of ₱50k+ have a 7-day lead time.
 - `account.html`: order tracking, cancel or reorder, replacement requests (eligibility check, quotation, wait-or-refund choice), profile and password
 - `about.html`: store info, Terms & Conditions (including what happens when an item is unavailable) and the Return & Replacement Policy
@@ -44,7 +44,7 @@ Then open http://localhost:8080. The site starts at the sign-in page: customers 
 ## How it fits together
 
 - `assets/js/store.js` is the single data layer. Products, users, orders, POS transactions, replacements and the stock log all live here, so a POS sale or an online order immediately changes the stock seen in the catalog, inventory and reports.
-- `assets/js/estimator.js` is the estimation engine. It uses standard Philippine construction ratios (for example 12.5 CHB/sqm, about 11 tiles/sqm at 30×30, adhesive coverage) and prices every line from the live catalog. To swap in an LLM later, have it return the project type, area and includes, then call `Estimator.generate()`.
+- `assets/js/estimator.js` is the estimation engine. It uses standard Philippine construction ratios (for example 12.5 CHB/sqm, about 11 tiles/sqm at 30×30, adhesive coverage) and prices every line from the live catalog. `Estimator.ask()` gets Google Gemini's reading of the project first, and `Estimator.generate()` builds the list from it.
 - Data is stored in a **Supabase (PostgreSQL) database** when `assets/js/db-config.js` has the project URL and key (see "Database (Supabase)" below). Without it, the site runs as an offline demo that saves to the browser's `localStorage`; run `VH.seed(true)` in the browser console to reset that demo data.
 
 ## Database (Supabase)
@@ -107,6 +107,40 @@ The password hash column can't be read or written through the API at all.
 7. Push to GitHub. The live site now uses the database.
 
 **To reset the data**, run `schema.sql`, `seed.sql`, `security.sql`, `update-products.sql` and `measurements.sql` again, in that order. This erases everything.
+
+## Estimate AI (Google Gemini)
+
+Estimate AI uses Google's Gemini model to read what the customer wants to build. The quantities and prices still come from our own formulas and the live catalog, so the AI never sets a price.
+
+**How it works**
+1. The customer describes the project (English or Taglish) and fills in the size, budget, site and scope.
+2. The page sends the description and those answers to a Supabase Edge Function, `supabase/functions/estimate-ai/index.ts`. The project name, city, staff notes and plan file are never sent.
+3. The function adds the live catalog (every product's SKU, unit, price and measurements) and asks Gemini for a plan in a fixed JSON format:
+   - which of the 12 templates fits (restroom, room, kitchen, fence, roofing, floor tiling, painting, table, shelf, bench, cabinet, small woodwork), or **custom** when none does (a concrete pathway, a gate, rewiring...)
+   - what the list should cover (plumbing, electrical, paint...)
+   - the sizes the description gives ("3 by 4 meters" = 12 sqm; a roof over a 6 × 8 m house is about 73 sqm with the eaves and slope), or a typical size, said in the notes, when the customer gave none
+   - the choices it asked for: the floor tile, the roofing sheet, and whether a room's walls are new or stay (a renovation leaves out the blocks and wall bars)
+   - extra catalog items the customer asked for, each with a reason. More of something the template already lists comes as an "Extra:" quantity. For a custom project, this is the whole list, with the math in each reason.
+4. The function checks the plan: only known templates, scope keys and SKUs, and whole quantities within limits.
+5. The page builds the list. Templates use our construction formulas and each product's measurements (for example the coverage on a paint can). Parts the customer ticked are kept and the AI can only add to them; when the ticks are the page's own guess, the AI chooses and the notes say what it left out. AI items never repeat a template line (an "Extra:" quantity is added to that line instead) or add a second product for the same job (another toilet, another roofing sheet, more nails). Every line is priced from the catalog.
+6. The results show **How Estimate AI read your project**: a summary, what it assumed and tips.
+
+**When the AI can't answer** (not set up, free limit reached, too slow, no internet), the page tries once more when it is busy, then uses the keyword rules, which still read sizes and piece counts from the description, and says so in the notes. A job that fits none of the standard lists (a pathway, a few new lights, a water line) gets "try again in a minute" instead of a whole room's list. If the description isn't a building project, the customer is asked to describe one.
+
+**The formulas** follow common Philippine rules of thumb, for example 12.5 hollow blocks plus about 0.9 bag of cement and 0.075 cu.m of sand per sqm of 4-inch wall laid and plastered on both faces (1.4 bags and 0.12 cu.m for a 6-inch fence), purlins every 60 cm, two wires in every electrical run, and an angle valve and hose for each fixture. They were checked on 47 sample projects, from a dining table to a bathroom, a fence and a roof.
+
+**Why a server function:** the Gemini API key is a secret. It lives in Supabase, never in the website code. The function also refuses other websites, limits each visitor to 10 estimates a minute, and answers a repeated request from memory for 15 minutes.
+
+**Set up (free)**
+1. **Gemini key:** open https://aistudio.google.com/apikey, sign in with a Google account, and click **Create API key**. Keep it private. Don't turn on billing, so it stays on the free tier and can never cost money.
+2. **Secret:** in the Supabase dashboard, open **Edge Functions → Secrets** and add `GEMINI_API_KEY` with your key as the value.
+3. **Function:** open **Edge Functions → Deploy a new function → Via editor**. Name it `estimate-ai`, replace the sample code with the contents of `supabase/functions/estimate-ai/index.ts`, and click **Deploy function**. With the Supabase CLI instead, run `supabase functions deploy estimate-ai --no-verify-jwt`.
+4. **JWT check off:** open the function's **Details** and turn off the JWT verification switch, then save. The site sends its publishable key, which isn't a JWT. The function checks the key itself.
+5. **Check:** open `https://YOUR-PROJECT.supabase.co/functions/v1/estimate-ai` in a browser. It should show `"keySet":true`.
+
+Optional secrets: `GEMINI_MODEL` (the models to try, in order, comma-separated; default `gemini-3.8-flash,gemini-3.5-flash-lite,gemini-3.6-flash`; when one is busy or over its free limit, the next one answers, and when one is slow, the next one is asked too and the first answer wins) and `ALLOWED_ORIGINS` (other website addresses allowed to use it, comma-separated).
+
+**Privacy:** on the free tier, Google may use what is sent to improve its products, and people at Google may read it. So only the project description and form answers are sent, and the page asks customers to leave out names, addresses and phone numbers.
 
 ## Design system (Nov 2026 redesign)
 - Look: "The shelf, catalogued". Every product sits on a tile in the colour of its material (concrete, steel, PVC blue, copper, clay, safety yellow, lumber, moss). Details are in `DESIGN.md`.

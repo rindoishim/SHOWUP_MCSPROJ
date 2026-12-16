@@ -23,7 +23,7 @@ Estimate AI turns a project description, a blueprint and site details into an it
 
 ## Capabilities and Constraints
 - Static HTML/CSS/vanilla JS front end on a Supabase (PostgreSQL) database with sessions and row-level security per role.
-- Estimate AI is currently rule-based. It requires a blueprint upload and site details. Products carry measurements (`specs`) so a model-based estimator can compute quantities.
+- Estimate AI: Google Gemini (free tier, through the Supabase Edge Function `estimate-ai`) reads the description and picks the template, scope, sizes and extra items. Our formulas and each product's measurements (`specs`) set the quantities, and the live catalog sets every price. Without the function, it falls back to keyword rules. It requires a blueprint upload and site details, but doesn't read the drawing itself.
 - Product photos: none yet. Image slots use placeholders until the owner supplies photos (confirmed by the user 2026-11-18).
 
 ## Brand Commitments

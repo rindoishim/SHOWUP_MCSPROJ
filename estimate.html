@@ -110,6 +110,10 @@
 .ld-step{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--muted);padding:11px 14px;border-radius:var(--r-md);background:var(--paper);border:1px solid var(--line);animation:toastIn .4s var(--ease-out)}
 .ld-step i{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line-2);flex-shrink:0}
 .ld-step.done{color:var(--ink)}
+/* the step being worked on turns; Estimate AI being unavailable shows as a plain dot, not a check */
+.ld-step:not(.done):not(.off) i{border-top-color:var(--ink);animation:spin .9s linear infinite}
+.ld-step.off i{border-color:transparent;background:var(--hover-2)}
+@media (prefers-reduced-motion:reduce){.ld-step i{animation:none!important}}
 .ld-step.done i{border-color:transparent;background:var(--success) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/13px no-repeat}
 
 /* ── RESULTS ── */
@@ -166,6 +170,15 @@
 .pnote{font-size:13px;color:var(--muted);line-height:1.6;margin-bottom:16px}
 .notes{background:var(--warn-tint);border-radius:var(--r-lg);padding:14px 18px;margin-bottom:8px;font-size:14px;color:var(--ink)}
 .notes li{margin-left:16px;margin-top:3px}
+/* how Estimate AI read the project: above the notes and the list */
+.ai-read{background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:18px 20px;margin-bottom:8px;font-size:14px;line-height:1.55;color:var(--ink-2)}
+.ai-read h2{font-size:18px;font-weight:600;letter-spacing:-.02em;color:var(--ink);margin-bottom:6px}
+.ai-read p{max-width:72ch}
+.ai-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 28px;margin-top:14px}
+.ai-read h3{font-size:14px;font-weight:600;color:var(--ink);margin-bottom:2px}
+.ai-read li{margin-left:18px;margin-top:3px}
+.ai-read .ai-foot{font-size:13px;color:var(--muted);margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.detected .det-warn{color:var(--ink);font-weight:500}
 /* spec modal */
 .ms{margin-bottom:22px}
 .ms-l{font-size:17px;font-weight:600;color:var(--ink);margin-bottom:4px}
@@ -229,7 +242,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
     <div class="form-sub" id="s1-sub"></div>
     <div class="fg">
       <label class="fl" for="prompt">What do you want to build?</label>
-      <div class="fsub">English or Taglish is fine.</div>
+      <div class="fsub">English or Taglish is fine. Google's Gemini AI reads it, so leave out names, addresses and phone numbers.</div>
       <textarea class="textarea prompt" id="prompt" placeholder="e.g. Build a restroom with a toilet bowl, shower head, and lavatory sink."></textarea>
       <div class="suggest big-only" id="suggest">
         <button data-q="Build a restroom with a toilet bowl, shower head, and lavatory sink" data-a="3">Restroom</button>
@@ -316,7 +329,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
 
     <div class="fg">
       <span class="fl">What should the list cover?</span>
-      <div class="fsub">Choose at least one. We pre-selected what this kind of project usually needs.</div>
+      <div class="fsub">We pre-selected what this kind of project usually needs.</div>
       <div class="checks small-only" id="sp-inc-s">
         <label class="ck"><input type="checkbox" value="fasteners"/> Screws and nails</label>
         <label class="ck"><input type="checkbox" value="finish"/> Varnish and finishing</label>
@@ -354,7 +367,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
 <!-- LOADING -->
 <section id="loading" aria-live="polite">
   <div class="ld-title">Generating estimate</div>
-  <div class="ld-sub">Calculating materials and current prices for your project.</div>
+  <div class="ld-sub" id="ld-sub">Calculating materials and current prices for your project.</div>
   <div class="ld-bar"><div class="ld-fill" id="ld-fill"></div></div>
   <div class="ld-steps" id="ld-steps"></div>
 </section>
@@ -375,7 +388,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
       <div class="sc"><div class="sc-l">Project total</div><div class="sc-v" id="s-tot">₱0</div><div class="sc-s">materials + labor + contingency</div></div>
     </div>
     <div class="res-layout">
-      <div><div id="notes"></div><div id="sections"></div></div>
+      <div><div id="ai-read"></div><div id="notes"></div><div id="sections"></div></div>
       <aside class="panel">
         <div class="panel-h">Cost breakdown</div>
         <div class="panel-b">
@@ -420,8 +433,14 @@ VH.ready.then(function(){
   /* project size: 'area' (rooms, walls, roofs in sqm) or 'small' (furniture and single items in cm) */
   let mode = 'area', modeTouched = false;
   let s2Type = null; // the kind of project step 2 was last filled in for
+  /* where the area in step 1 came from: 'default' (the starting 3 sqm), 'typed', 'suggestion', 'description' or 'link' */
+  let sqmFrom = new URLSearchParams(location.search).get('sqm') ? 'link' : 'default';
   let scopeFree = false; // true for roofing and floor tiling: their list doesn't depend on "What should the list cover?"
+  let scopeTouched = false; // true once the customer changes "What should the list cover?"; until then the ticks are this page's guess
+  let smallTouched = false, scopeFromList = false; // a small project's ticks changed by the customer; area ticks the page set from the last list
   const SMALL_WORDS = /\b(table|mesa|desk|shelf|shelves|bookshelf|bookcase|estante|bench|bangko|stool|chair|upuan|cabinet|cupboard|aparador|drawer|wardrobe|rack|furniture|birdhouse|planter box|dog house)\b/;
+  /* furniture words mean a small project ("a kitchen cabinet", "a wardrobe for the bedroom") unless the job is the room itself */
+  const ROOM_JOB = /\b(renovat|remodel|retil|repaint)\w*|\b(build|construct)\w*\s+(an?\s+|the\s+)?(new\s+)?(kitchen|bath ?room|rest ?room|cr|room|bedroom|extension)\b|\b(tiles?|tiling|flooring|sqm|m2|plumbing|wiring|sink|toilet|shower|lavatory)\b|m²|\d\s*(m|meters?|metres?)?\s*(x|×|by)\s*\d+(\.\d+)?\s*(m|meters?|metres?)\b/;
   function setMode(m, byUser){
     mode = m; if(byUser) modeTouched = true;
     $('input').classList.toggle('is-small', m==='small');
@@ -439,11 +458,17 @@ VH.ready.then(function(){
   const cm = id => { const v = +$(id).value; return v > 0 ? v : +$(id).placeholder; };
   const dims = () => ({ l:cm('d-l'), w:cm('d-w'), h:cm('d-h'), pieces:Math.max(1,Math.round(+$('d-n').value||1)) });
   const sizeText = d => d.l+' × '+d.w+' × '+d.h+' cm'+(d.pieces>1?' · '+d.pieces+' pcs':'');
+  /* step 2's reminder of step 1. A small project's empty size boxes show the sizes its description gives, as the list will use them */
+  function s2Sub(){
+    let size = $('sqm').value+' sqm';
+    if(mode==='small'){ const d = dims(), pd = Estimator.dimsFromPrompt($('prompt').value); ['l','w','h'].forEach(k=>{ if(!(+$('d-'+k).value > 0) && pd[k] > 0) d[k] = pd[k]; }); if(pd.pieces > 1 && d.pieces===1) d.pieces = pd.pieces; size = sizeText(d); }
+    $('s2-sub').textContent = 'For: “'+$('prompt').value.trim()+'” · '+size+' · '+BUD[budget]+'.'+(mode==='small' ? '' : ' Everything here is required unless marked optional.');
+  }
   try{ spec = JSON.parse(sessionStorage.getItem('vh_spec')||'null'); }catch(e){}
 
   function updateDetected(){
     const p = $('prompt').value.trim();
-    if(!modeTouched && mode==='area' && SMALL_WORDS.test(p.toLowerCase()) && !/kitchen|restroom|bathroom|room\b/.test(p.toLowerCase())) return setMode('small');
+    if(!modeTouched && mode==='area' && SMALL_WORDS.test(p.toLowerCase()) && !ROOM_JOB.test(p.toLowerCase())) return setMode('small');
     if(mode==='small'){
       const T = Estimator.TYPES[Estimator.detectSmall(p)];
       $('detected').innerHTML = p ? `Looks like: <b>${esc(sentence(T.title))}</b>` : '';
@@ -456,14 +481,37 @@ VH.ready.then(function(){
     $('detected').innerHTML = `Looks like: <b>${esc(sentence(T.title))}</b>`;
     $('area-label').textContent = 'Total ' + T.areaLabel.toLowerCase();
     $('area-hint').textContent = hintText(T.hint);
-    const a = Estimator.areaFromPrompt(p); if(a) $('sqm').value = a;
+    const a = Estimator.areaFromPrompt(p); if(a && sqmFrom!=='typed'){ $('sqm').value = a; sqmFrom = 'description'; } // a size the customer typed stays
+    else if(sqmFrom==='description' || sqmFrom==='ai'){ $('sqm').value = 3; sqmFrom = 'default'; } // the size came from an earlier description, not this one
   }
   $('prompt').addEventListener('input', updateDetected);
   $('suggest-s').addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b) return; $('prompt').value=b.dataset.q; const d=b.dataset.d.split(','); $('d-l').value=d[0]; $('d-w').value=d[1]; $('d-h').value=d[2]; updateDetected(); });
-  $('suggest').addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b) return; $('prompt').value=b.dataset.q; $('sqm').value=b.dataset.a; updateDetected(); });
+  $('suggest').addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b) return; $('prompt').value=b.dataset.q; $('sqm').value=b.dataset.a; sqmFrom='suggestion'; updateDetected(); });
+  $('sqm').addEventListener('input', ()=>{ sqmFrom = 'typed'; });
   $('budget').addEventListener('click', e=>{ const b=e.target.closest('.bud'); if(!b) return; budget=b.dataset.b; document.querySelectorAll('.bud').forEach(x=>x.classList.toggle('on',x===b)); });
 
   /* ── step navigation ── */
+  /* only the parts this kind of project has (a restroom has no ceiling on its list); a hidden one is never ticked */
+  function showKeys(sel, t){
+    const keys = Estimator.SCOPE_KEYS[t] || [];
+    document.querySelectorAll(sel+' input').forEach(c=>{ const on = keys.includes(c.value); c.closest('.ck').hidden = !on; if(!on) c.checked = false; });
+  }
+  /* "What should the list cover?" shows the parts this project's list has: from the description, with the room and
+     construction type outranking it, as when the list is made */
+  let keysFor = null;
+  function areaKeys(reset){
+    const k = Estimator.detectType($('prompt').value, {roomType:$('sp-room').value, constructionType:$('sp-ctype').value});
+    const other = !!keysFor && keysFor!==k; // the ticks were for another kind of project
+    /* a roof or a floor list is the same whatever is ticked here, so don't make people pick an unrelated item */
+    scopeFree = !Estimator.SCOPE_KEYS[k].length; $('sp-inc').closest('.fg').hidden = scopeFree;
+    if(reset || other || (!document.querySelector('#sp-inc input:checked') && !scopeTouched && !scopeFromList)){
+      const keep = !reset && !other && spec && !spec.small && spec.includes;
+      document.querySelectorAll('#sp-inc input').forEach(c=>c.checked = (keep || Estimator.INCLUDE_DEFAULTS[k]).includes(c.value));
+      scopeTouched = !!(keep && spec.scopeTouched); scopeFromList = false;
+    }
+    showKeys('#sp-inc', k); keysFor = k;
+  }
+  ['sp-room','sp-ctype'].forEach(id=>$(id).addEventListener('change', ()=>{ areaKeys(false); checkStep2(); }));
   function goStep(n){
     $('step-1').hidden = n!==1; $('step-2').hidden = n!==2;
     $('ws-1').className = n===1?'on':'done'; $('ws-2').className = n===2?'on':(n>2?'done':'');
@@ -482,13 +530,15 @@ VH.ready.then(function(){
     if(err.length){ UI.toast(err[0][1],'warn'); $(err[0][0]).focus(); return; }
     if(mode==='small'){
       const t = Estimator.detectSmall($('prompt').value), changed = s2Type && s2Type!==t;
-      if(!document.querySelector('#sp-inc-s input:checked') || changed){
+      if((!document.querySelector('#sp-inc-s input:checked') && !smallTouched) || changed){
         const inc = (!changed && spec && spec.small && spec.includes) || Estimator.INCLUDE_DEFAULTS[t];
         document.querySelectorAll('#sp-inc-s input').forEach(c=>c.checked = inc.includes(c.value));
+        smallTouched = false;
       }
+      showKeys('#sp-inc-s', t);
       s2Type = t; scopeFree = false; $('sp-inc').closest('.fg').hidden = false;
       $('s2-title').textContent = 'Add a sketch and what to include';
-      $('s2-sub').textContent = 'For: “'+$('prompt').value.trim()+'” · '+sizeText(dims())+' · '+BUD[budget]+'.';
+      s2Sub();
       $('bp-l').textContent = 'Sketch, photo or cut list (optional)';
       goStep(2); checkStep2(); return;
     }
@@ -496,12 +546,6 @@ VH.ready.then(function(){
     $('bp-l').textContent = 'Floor plan or blueprint';
     // pre-select the scope this kind of project usually needs (the first time, and again when the project changes)
     const t = Estimator.detectType($('prompt').value, {}), changed = s2Type && s2Type!==t;
-    /* a roof or a floor list is the same whatever is ticked here, so don't make people pick an unrelated item */
-    scopeFree = !Estimator.INCLUDE_DEFAULTS[t].length; $('sp-inc').closest('.fg').hidden = scopeFree;
-    if(!document.querySelector('#sp-inc input:checked') || changed){
-      const inc = (!changed && spec && spec.includes) || Estimator.INCLUDE_DEFAULTS[t];
-      document.querySelectorAll('#sp-inc input').forEach(c=>c.checked = inc.includes(c.value));
-    }
     const roomGuess = {restroom:'Restroom / bathroom', kitchen:'Kitchen', fence:'Outdoor / perimeter', roofing:'Roof'}[t];
     const typeGuess = {fence:'Perimeter fence / wall', roofing:'Roof replacement', flooring:'Flooring installation only'}[t];
     /* room and construction type outrank the description when the list is made, so a new kind of project
@@ -513,14 +557,15 @@ VH.ready.then(function(){
     if(roomGuess && !$('sp-room').value) $('sp-room').value = roomGuess;
     if(typeGuess && !$('sp-ctype').value) $('sp-ctype').value = typeGuess;
     s2Type = t;
-    $('s2-sub').textContent = 'For: “'+$('prompt').value.trim()+'” · '+$('sqm').value+' sqm · '+BUD[budget]+'. Everything here is required unless marked optional.';
+    areaKeys(changed);
+    s2Sub();
     goStep(2); checkStep2();
   };
   $('back-1').onclick = ()=>goStep(1);
 
   /* ── blueprint upload (required) ── */
   const MAX = 20*1024*1024, OK_EXT = /\.(jpe?g|png|pdf|dwg|svg)$/i;
-  let bp = spec && spec.blueprintName ? {name:spec.blueprintName, size:spec.blueprintSize||0, preview:null} : null;
+  let bp = null; // a reload loses the file itself, so the plan is attached again
   function showFile(){
     const up=$('up'); up.classList.toggle('has', !!bp); up.classList.remove('err'); $('e-bp').textContent='';
     if(!bp){ $('up-t').textContent='Click to upload or drag your plan here'; $('up-s').textContent=''; $('up-prev').hidden=true; return; }
@@ -543,10 +588,9 @@ VH.ready.then(function(){
   const REQ = [['sp-ctype','Construction type'],['sp-room','Room or area'],['sp-floor','Floor level'],['sp-access','Truck access'],['sp-soil','Soil condition'],['sp-city','City or municipality']];
   function missingList(){
     const m = [];
-    if(mode==='small'){ if(!document.querySelector('#sp-inc-s input:checked')) m.push(['sp-inc-s','At least one item the list should cover']); return m; }
+    if(mode==='small') return m; // nothing ticked is fine: the list is then the wood alone
     if(!bp) m.push(['up','Floor plan or blueprint']);
     REQ.forEach(([id,l])=>{ if(!$(id).value.trim()) m.push([id,l]); });
-    if(!scopeFree && !document.querySelector('#sp-inc input:checked')) m.push(['sp-inc','At least one item the list should cover']);
     return m;
   }
   let triedGenerate = false;
@@ -559,6 +603,8 @@ VH.ready.then(function(){
   }
   REQ.forEach(([id])=>$(id).addEventListener(id==='sp-city'?'input':'change', checkStep2));
   $('sp-inc').addEventListener('change', checkStep2); $('sp-inc-s').addEventListener('change', checkStep2);
+  $('sp-inc-s').addEventListener('change', ()=>{ smallTouched = true; });
+  $('sp-inc').addEventListener('change', ()=>{ scopeTouched = true; });
   /* the locked button still explains itself when pressed: mark what's missing and take you to the first one */
   function pointAtMissing(m){
     triedGenerate = true; checkStep2();
@@ -576,7 +622,7 @@ VH.ready.then(function(){
     spec = { type:s2Type, hasBlueprint:true, blueprintName:bp.name, blueprintSize:bp.size, constructionType:$('sp-ctype').value, roomType:$('sp-room').value, projectName:$('sp-name').value.trim(),
       floorLevel:$('sp-floor').value, siteAccess:$('sp-access').value, soilCondition:$('sp-soil').value, city:$('sp-city').value.trim(),
       tileFloor:$('sp-tile').value, fixtureGrade:$('sp-fix').value, notes:$('sp-notes').value.trim(),
-      includes:[...document.querySelectorAll('#sp-inc input:checked')].map(c=>c.value) };
+      includes:[...document.querySelectorAll('#sp-inc input:checked')].map(c=>c.value), scopeTouched, scopeFromList: scopeFromList && !scopeTouched };
     try{ sessionStorage.setItem('vh_spec', JSON.stringify(spec)); }catch(e){}
   }
   function restoreSpec(){
@@ -587,31 +633,136 @@ VH.ready.then(function(){
     set('sp-ctype',spec.constructionType); set('sp-room',spec.roomType); set('sp-name',spec.projectName); set('sp-floor',spec.floorLevel);
     set('sp-access',spec.siteAccess); set('sp-soil',spec.soilCondition); set('sp-city',spec.city); set('sp-tile',spec.tileFloor); set('sp-fix',spec.fixtureGrade); set('sp-notes',spec.notes);
     if(spec.includes) document.querySelectorAll('#sp-inc input').forEach(c=>c.checked = spec.includes.includes(c.value));
+    scopeTouched = !!spec.scopeTouched; scopeFromList = !!spec.scopeFromList;
     showFile();
   }
 
   /* generate, only reachable with a blueprint and complete site details */
+  /* what Estimate AI is sent: the description and the form's answers. Never the project name, city, staff notes or plan file.
+     A size the customer never gave goes as 0, and the keyword guess only when one of our standard lists fits. */
+  function aiBody(prompt, sqm){
+    const typed = id => { const v = +$(id).value; return v > 0 ? v : 0; };
+    if(mode==='small') return { mode, prompt, budget, includes: spec.includes, guess: Estimator.detectSmall(prompt),
+      dims: { l: typed('d-l'), w: typed('d-w'), h: typed('d-h'), pieces: typed('d-n') } };
+    return { mode, prompt, budget, includes: spec.includes, scopeDefault: !spec.scopeTouched, sqm: sqmFrom==='default' ? 0 : sqm, guess: Estimator.detectType(prompt, spec, true) || '',
+      form: { constructionType: spec.constructionType, roomType: spec.roomType, floorLevel: spec.floorLevel, siteAccess: spec.siteAccess,
+        soilCondition: spec.soilCondition, floorTile: spec.tileFloor, plumbingFixtures: spec.fixtureGrade } };
+  }
+  const num = x => String(+(+x).toFixed(2));
+  /* sizes: a size the customer entered wins. Estimate AI fills a size that was left as it came, and says when the description disagrees. */
+  function applySizes(plan, sqm){
+    const notes = [], near = (a,b,tol) => Math.abs(a-b) <= tol*Math.max(a,b);
+    const noSize = mode==='area' && sqmFrom==='default', typical = ['No size was given, so this list is for '+num(sqm)+' sqm. Enter your size on step 1 for a closer estimate.'];
+    if(!plan) return { sqm, notes: noSize ? typical : notes };
+    /* a custom list's quantities are Estimate AI's own, worked out for the size it read; each item's reason shows it */
+    const custom = plan.type==='custom', used = n => custom ? ' Each item’s reason shows the size Estimate AI used.' : ' This list uses '+n+'.';
+    if(mode==='area'){
+      if(!(plan.sqm > 0) || (!noSize && near(plan.sqm, sqm, 0.2))) return { sqm, notes: noSize && !custom ? typical : notes }; // a custom list's quantities aren't from the size box
+      /* no size, or one the page read from the description, is only a quick reading: Estimate AI's (a roof from a house's floor size, say) wins and goes in the size box */
+      if(noSize || sqmFrom==='description' || sqmFrom==='ai'){
+        notes.push(noSize ? 'No size was given, so Estimate AI assumed about '+num(plan.sqm)+' sqm, a typical size for this project. Enter your size on step 1 if it is different.'
+          : 'Estimate AI worked out about '+num(plan.sqm)+' sqm from your description, so this list uses that. Change the size on step 1 if it is wrong.');
+        $('sqm').value = num(plan.sqm); sqmFrom = 'ai'; s2Sub();
+        return { sqm: plan.sqm, notes };
+      }
+      notes.push('Your description suggests about '+num(plan.sqm)+' sqm, but the size box says '+num(sqm)+' sqm.'+used(num(sqm)+' sqm; change it on step 1 if needed'));
+      return { sqm, notes };
+    }
+    const d = Object.assign({}, spec.dims), pd = plan.dims || {}, NAME = {l:'length', w:'width', h:'height'};
+    ['l','w','h'].forEach(k=>{
+      if(!(pd[k] > 0)) return;
+      if(!(+$('d-'+k).value > 0)) d[k] = pd[k]; // the box was empty, so the list was going to use a typical size
+      else if(!near(pd[k], d[k], 0.15)) notes.push('Your description gives a '+NAME[k]+' of '+num(pd[k])+' cm, but the size box says '+num(d[k])+' cm.'+used(num(d[k])+' cm'));
+    });
+    if(pd.pieces > 1 && pd.pieces !== d.pieces){
+      if(d.pieces===1){ d.pieces = pd.pieces; notes.push('Your description mentions '+pd.pieces+' pieces, so this list is for '+pd.pieces+'. Change “How many” on step 1 if needed.'); }
+      else notes.push('Your description mentions '+pd.pieces+' pieces, but “How many” says '+d.pieces+'. This list is for '+d.pieces+'.');
+    }
+    spec.dims = d;
+    return { sqm, notes };
+  }
+  /* why the list came from the standard formulas instead */
+  function aiNotice(e){
+    const code = e && e.code;
+    const tail = ', so this list comes from our standard formulas.';
+    if(code==='busy') return 'Estimate AI has reached its free limit for now'+tail+' Try again in a few minutes.';
+    if(code==='offline' || code==='not_configured') return 'Estimate AI isn’t switched on for this copy of the site'+tail;
+    if(code==='timeout') return 'Estimate AI took too long to answer'+tail+' Try again for a list read by AI.';
+    if(code==='blocked') return 'Estimate AI couldn’t read this description'+tail;
+    return 'Estimate AI couldn’t be reached'+tail+' Try again later for a list read by AI.';
+  }
+  function notAProject(){
+    $('loading').style.display='none'; $('input').style.display='grid'; $('ws-3').className='';
+    goStep(1);
+    $('detected').innerHTML = '<span class="det-warn">Estimate AI couldn’t find a building, repair or woodworking project here. Try something like “Tile a 3 × 4 m bedroom floor”.</span>';
+    UI.toast('Describe what you want to build or fix.', 'warn');
+  }
+  /* Estimate AI is down and the description fits none of the standard lists: a whole room's list would be wrong, so ask to retry */
+  function needsAI(e){
+    $('loading').style.display='none'; $('input').style.display='grid'; $('ws-3').className='';
+    goStep(2);
+    const code = e && e.code, soon = code==='busy' || code==='timeout';
+    const [head, why, then, toast] = !e ? ['Please add more detail', 'Estimate AI couldn’t make a list from this description', 'Go back to step 1, add the sizes and main materials, then press Generate again.', 'Add a little more detail and try again.']
+      : code==='blocked' ? ['Please describe it another way', 'Estimate AI couldn’t read this description', 'Go back to step 1 and reword it, then press Generate again.', 'Try describing the project another way.']
+      : soon ? ['Please try again in a minute', code==='busy' ? 'Estimate AI is busy' : 'Estimate AI took too long to answer', 'Press Generate again shortly.', (code==='busy' ? 'Estimate AI is busy.' : 'Estimate AI took too long.')+' Try again in a minute.']
+      : ['Please try again later', 'Estimate AI couldn’t be reached', 'Press Generate again later, or ask our staff for a quote.', 'Estimate AI couldn’t be reached. Try again later.'];
+    $('missing').innerHTML = '<b>'+head+'</b>'+esc(why+', and this project doesn’t match one of our standard lists. '+then);
+    UI.toast(toast, 'warn');
+  }
+  let ticket = 0; // a newer estimate ignores an older one's late answer
   function run(){
     if(step1Errors().length){ goStep(1); return; }
     const miss = missingList(); if(miss.length) return pointAtMissing(miss);
     collectSpec();
-    const prompt = $('prompt').value.trim(), sqm = mode==='small' ? 0 : parseFloat($('sqm').value);
+    $('missing').innerHTML = ''; // an earlier "try again" message is out of date
+    const prompt = $('prompt').value.trim(), sqm = mode==='small' ? 0 : parseFloat($('sqm').value), my = ++ticket;
     lastPrompt = prompt;
     $('ws-2').className='done'; $('ws-3').className='on';
     $('input').style.display='none'; $('loading').style.display='flex'; toTop();
-    const t = Estimator.TYPES[mode==='small' ? Estimator.detectSmall(prompt) : Estimator.detectType(prompt, spec)];
-    const steps = mode==='small' ? ['Reading your project description', spec.hasBlueprint ? 'Adding “'+spec.blueprintName+'” to your estimate' : 'Working from your measurements', 'Working out board and lumber for '+sizeText(spec.dims), 'Matching items to Vreymar shelf prices', 'Compiling your '+t.title.toLowerCase()+' list'] : ['Reading your project description', 'Adding plan “'+spec.blueprintName+'” to your estimate', 'Applying site details: '+spec.floorLevel.toLowerCase()+', '+spec.siteAccess.toLowerCase(), 'Matching items to Vreymar shelf prices', 'Calculating quantities for '+sqm+' sqm', 'Compiling your '+t.title.toLowerCase()+' list'];
-    const box = $('ld-steps'); box.innerHTML=''; $('ld-fill').style.width='0';
-    steps.forEach((s,i)=>setTimeout(()=>{
-      if(box.lastElementChild) box.lastElementChild.classList.add('done'); // the green check comes from CSS
-      box.insertAdjacentHTML('beforeend', `<div class="ld-step"><i></i>${esc(s)}</div>`);
-      $('ld-fill').style.width = ((i+1)/steps.length*100)+'%';
-    }, i*420+150));
-    setTimeout(()=>{
-      result = Estimator.generate({prompt, sqm, budget, spec});
-      try{ sessionStorage.setItem('vh_last_estimate', JSON.stringify({prompt, sqm, small:result.small, dims:result.dims, budget, blueprint:spec.blueprintName, title:result.title})); }catch(e){}
+    const box = $('ld-steps'), sub = $('ld-sub'), wait = ms => new Promise(r=>setTimeout(r, ms));
+    const add = s => {
+      const last = box.lastElementChild; if(last && !last.classList.contains('off')) last.classList.add('done'); // the green check comes from CSS
+      box.insertAdjacentHTML('beforeend', `<div class="ld-step"><i></i><span>${esc(s)}</span></div>`);
+    };
+    box.innerHTML=''; $('ld-fill').style.width='0';
+    sub.textContent = 'Estimate AI is reading your project. This usually takes a few seconds.';
+    add('Estimate AI is reading your description'); $('ld-fill').style.width='12%';
+    const slow = setTimeout(()=>{ if(my===ticket) sub.textContent = 'Still reading. A detailed project takes a little longer.'; }, 9000);
+    /* "busy" is often a moment's overload, so it gets one more try */
+    const askAI = () => Estimator.ask(aiBody(prompt, sqm));
+    const answered = askAI().catch(e => e && e.code==='busy' && my===ticket ? wait(3000).then(askAI) : Promise.reject(e)).catch(error=>({error}));
+    Promise.all([answered, wait(600)]).then(async ([answer])=>{
+      clearTimeout(slow);
+      if(my!==ticket) return;
+      let plan = answer.plan || null;
+      if(plan && plan.understood===false) return notAProject();
+      const empty = !!plan && plan.type==='custom' && !(plan.items||[]).length; // a custom list with nothing on it is no list
+      if(empty) plan = null;
+      const code = answer.error && answer.error.code;
+      if(!plan && mode==='area' && code!=='offline' && code!=='not_configured' && !Estimator.detectType(prompt, spec, true)) return needsAI(empty ? null : answer.error);
+      if(!plan){ const first = box.lastElementChild; first.classList.add('off'); first.querySelector('span').textContent = empty ? 'Estimate AI couldn’t list this project, so we use our standard formulas' : 'Estimate AI is unavailable, so we use our standard formulas'; }
+      sub.textContent = 'Calculating materials and current prices for your project.';
+      /* without Estimate AI, the sizes and number of pieces a small project's description gives still count */
+      const sizes = applySizes(plan || (mode==='small' ? { dims: Estimator.dimsFromPrompt(prompt) } : null), sqm);
+      const steps = mode==='small'
+        ? [spec.hasBlueprint ? 'Adding “'+spec.blueprintName+'” to your estimate' : 'Working from your measurements', 'Working out materials for '+sizeText(spec.dims), 'Matching items to Vreymar shelf prices', 'Compiling your materials list']
+        : ['Adding plan “'+spec.blueprintName+'” to your estimate', 'Applying site details: '+spec.floorLevel.toLowerCase()+', '+spec.siteAccess.toLowerCase(), 'Calculating quantities for '+num(sizes.sqm)+' sqm', 'Matching items to Vreymar shelf prices', 'Compiling your materials list'];
+      for(let i=0;i<steps.length;i++){
+        await wait(360); if(my!==ticket) return;
+        add(steps[i]); $('ld-fill').style.width = (12 + (i+1)/steps.length*88)+'%';
+      }
+      await wait(420); if(my!==ticket) return;
+      result = Estimator.generate({prompt, sqm: sizes.sqm, budget, spec, ai: plan, aiModel: answer.model});
+      /* step 2's ticks show what the list covers, so a part Estimate AI left out can be ticked back */
+      if(plan && plan.type!=='custom'){
+        document.querySelectorAll(mode==='small' ? '#sp-inc-s input' : '#sp-inc input').forEach(c=>{ if(!c.closest('.ck').hidden) c.checked = result.includes.includes(c.value); });
+        if(mode==='small') smallTouched = true; else if(!scopeTouched) scopeFromList = true; // the ticks now show the list's parts, even when none is ticked
+      }
+      result.aiNotice = plan ? '' : empty ? 'Estimate AI couldn’t make a list for this description, so this list comes from our standard formulas.' : aiNotice(answer.error);
+      result.sizeNotes = sizes.notes;
+      try{ sessionStorage.setItem('vh_last_estimate', JSON.stringify({prompt, sqm:result.sqm, small:result.small, dims:result.dims, budget, blueprint:spec.blueprintName, title:result.title})); }catch(e){}
       showResults();
-    }, steps.length*420+500);
+    });
   }
   $('generate').onclick = run;
 
@@ -622,15 +773,28 @@ VH.ready.then(function(){
     result.grand = Math.round(result.materials)+result.labor+result.contingency;
   }
 
+  /* Estimate AI's titles keep their capitals ("PVC door"); the templates' titles are already in sentence case */
+  const titleOf = r => r.ai ? r.title.charAt(0).toUpperCase() + r.title.slice(1) : sentence(r.title);
+  function drawAI(){
+    const ai = result.ai, li = a => a.map(t=>`<li>${esc(t)}</li>`).join('');
+    $('ai-read').innerHTML = !ai ? '' : `<section class="ai-read" aria-labelledby="ai-h">
+      <h2 id="ai-h">How Estimate AI read your project</h2>
+      ${ai.summary ? `<p>${esc(ai.summary)}</p>` : ''}
+      ${ai.assumptions.length || ai.tips.length ? `<div class="ai-cols">${ai.assumptions.length ? `<div><h3>What it assumed</h3><ul>${li(ai.assumptions)}</ul></div>` : ''}${ai.tips.length ? `<div><h3>Tips</h3><ul>${li(ai.tips)}</ul></div>` : ''}</div>` : ''}
+      <p class="ai-foot">Read by Google Gemini${ai.model ? ' ('+esc(ai.model)+')' : ''}. Our formulas set the quantities and our live catalog sets every price. AI can be wrong, so check the list with your builder.</p>
+    </section>`;
+  }
   function showResults(){
     $('loading').style.display='none'; $('results').style.display='block'; toTop();
-    $('r-title').textContent = spec&&spec.projectName ? spec.projectName+', '+result.title.toLowerCase() : sentence(result.title);
+    const title = titleOf(result);
+    $('r-title').textContent = spec&&spec.projectName ? spec.projectName+', '+(/^[A-Z]{2}/.test(title) ? title : title.charAt(0).toLowerCase()+title.slice(1)) : title;
     $('crumb-t').textContent = result.small ? 'Change sketch or options' : 'Change plan or site details';
     $('r-area').textContent = result.small ? sizeText(result.dims) : result.sqm+' sqm'; $('r-budget').textContent = BUD[result.budget];
     $('r-plan').textContent = spec.hasBlueprint ? 'Plan: '+spec.blueprintName : 'No sketch attached'; $('r-site').textContent = result.small ? 'Small project' : spec.floorLevel+' · '+spec.city;
     $('r-prompt').textContent = lastPrompt ? '“'+lastPrompt+'”' : '';
     /* the estimator's own notes (the plan stays on this device; it says so), then the customer's notes, which go with the order (see estNote) */
-    const notes = result.notes.slice();
+    drawAI();
+    const notes = [result.aiNotice].concat(result.sizeNotes || [], result.notes).filter(Boolean);
     if(spec.notes) notes.push('Your notes for our staff are added to your order notes at checkout: “'+spec.notes+'”');
     $('notes').innerHTML = notes.length ? `<div class="notes"><b>Notes</b><ul>${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul></div>` : '';
     drawSections(); drawTotals();
@@ -638,7 +802,7 @@ VH.ready.then(function(){
   /* what staff should know about this estimate; the cart puts it in the order notes at checkout (you can edit it there) */
   function estNote(){
     const size = result.small ? sizeText(result.dims) : result.sqm+' sqm';
-    return 'From Estimate AI: '+sentence(result.title)+' ('+size+', '+BUD[result.budget]+')'+(spec.hasBlueprint?'. Plan: '+spec.blueprintName:'')+(spec.notes?'. Notes: '+spec.notes:'');
+    return 'From Estimate AI: '+titleOf(result)+' ('+size+', '+BUD[result.budget]+')'+(spec.hasBlueprint?'. Plan: '+spec.blueprintName:'')+(spec.notes?'. Notes: '+spec.notes:'');
   }
   const keepNote = () => { try{ sessionStorage.setItem('vh_est_note', estNote()); }catch(e){} };
 
@@ -719,7 +883,8 @@ VH.ready.then(function(){
   $('add-all').onclick = e=>UI.busy(e.currentTarget, addAll);
   $('print').onclick = ()=>window.print();
   function restart(e){ if(e) e.preventDefault(); $('results').style.display='none'; $('input').style.display='grid'; $('ws-3').className=''; goStep(e && e.currentTarget && e.currentTarget.id==='crumb-back' ? 2 : 1); }
-  $('restart').onclick = restart; $('crumb-back').onclick = restart;
+  $('restart').onclick = e=>{ e.preventDefault(); try{ sessionStorage.removeItem('vh_spec'); }catch(_){} location.href = 'estimate.html'; }; // a new estimate starts empty
+  $('crumb-back').onclick = restart;
 
   // URL params from home page (already filled in above, before loading)
   const P = new URLSearchParams(location.search);
