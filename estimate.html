@@ -71,6 +71,8 @@
 .bud .dot{display:block;width:8px;height:8px;border-radius:50%;background:var(--hover-2);margin-bottom:12px;transition:background-color .2s}
 .bud.on .dot{background:var(--accent-2)}
 .bud .nm{font-size:19px;font-weight:600;letter-spacing:-.025em;color:var(--ink);margin:2px 0 4px}
+.bud .pr{font-size:16px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin:0 0 6px}
+.bud .pr:empty{display:none}
 .bud .ds{font-size:13px;color:var(--muted);line-height:1.45}
 .back-btn{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px 0 8px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--paper);font-weight:500;font-size:14px;cursor:pointer;margin-bottom:20px;color:var(--ink);transition:background-color .15s}
 .back-btn:hover{background:var(--hover)}
@@ -288,11 +290,11 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
     </div>
     <div class="fg">
       <span class="fl">Budget range</span>
-      <div class="fsub">Estimates prioritize materials within the selected range.</div>
+      <div class="fsub" id="bud-sub">Describe your project above to see a rough price for each.</div>
       <div class="budget" id="budget">
-        <button class="bud" data-b="eco"><span class="dot"></span><div class="nm">Economy</div><div class="ds">Local brands, functional finish</div></button>
-        <button class="bud on" data-b="mid"><span class="dot"></span><div class="nm">Mid-range</div><div class="ds">Quality brands, clean finish</div></button>
-        <button class="bud" data-b="pre"><span class="dot"></span><div class="nm">Premium</div><div class="ds">Top fixtures, porcelain & LED</div></button>
+        <button class="bud" data-b="eco"><span class="dot"></span><div class="nm">Economy</div><div class="pr"></div><div class="ds">Local brands, functional finish</div></button>
+        <button class="bud on" data-b="mid"><span class="dot"></span><div class="nm">Mid-range</div><div class="pr"></div><div class="ds">Quality brands, clean finish</div></button>
+        <button class="bud" data-b="pre"><span class="dot"></span><div class="nm">Premium</div><div class="pr"></div><div class="ds">Top fixtures, porcelain & LED</div></button>
       </div>
     </div>
     <button class="btn btn-accent btn-block" id="to-step-2" style="min-height:58px;font-size:18px">Continue to plan and site details</button>
@@ -316,7 +318,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
       <div class="grid-2">
         <div class="field"><label class="label" for="sp-ctype">Construction type</label><select class="select" id="sp-ctype" required><option value="">Choose one</option><optgroup label="Residential"><option>New construction</option><option>Room addition / extension</option><option>Renovation / remodeling</option><option>Repair / patching</option></optgroup><optgroup label="Structural / civil"><option>Perimeter fence / wall</option><option>Roof replacement</option><option>Flooring installation only</option></optgroup></select></div>
         <div class="field"><label class="label" for="sp-room">Room or area</label><select class="select" id="sp-room" required><option value="">Choose one</option><option>Restroom / bathroom</option><option>Bedroom</option><option>Kitchen</option><option>Living room</option><option>Garage / carport</option><option>Outdoor / perimeter</option><option>Roof</option><option>Other</option></select></div>
-        <div class="field full"><label class="label" for="sp-name">Project name <span class="opt">optional</span></label><input class="input" id="sp-name" placeholder="Ground floor restroom renovation"/></div>
+        <div class="field full"><label class="label" for="sp-name">Project name <span class="opt">optional</span></label><input class="input" id="sp-name" placeholder="e.g. Ground floor restroom renovation"/></div>
       </div>
     </div>
 
@@ -326,7 +328,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
         <div class="field"><label class="label" for="sp-floor">Floor level</label><select class="select" id="sp-floor" required><option value="">Choose one</option><option>Ground floor</option><option>2nd floor</option><option>3rd floor</option><option>4th floor and above</option></select></div>
         <div class="field"><label class="label" for="sp-access">Truck access to the site</label><select class="select" id="sp-access" required><option value="">Choose one</option><option>Easily accessible</option><option>Narrow access road</option><option>Limited truck access</option></select></div>
         <div class="field"><label class="label" for="sp-soil">Soil condition</label><select class="select" id="sp-soil" required><option value="">Choose one</option><option>Normal / stable</option><option>Soft / sandy</option><option>Rocky</option><option>Filled / reclaimed</option><option>Not sure</option></select></div>
-        <div class="field"><label class="label" for="sp-city">City or municipality</label><input class="input" id="sp-city" placeholder="Caloocan City" required/></div>
+        <div class="field"><label class="label" for="sp-city">City or municipality</label><input class="input" id="sp-city" placeholder="e.g. Caloocan City" required/></div>
       </div>
     </div>
 
@@ -494,6 +496,29 @@ VH.ready.then(function(){
   $('suggest').addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b) return; $('prompt').value=b.dataset.q; $('sqm').value=b.dataset.a; sqmFrom='suggestion'; updateDetected(); });
   $('sqm').addEventListener('input', ()=>{ sqmFrom = 'typed'; });
   $('budget').addEventListener('click', e=>{ const b=e.target.closest('.bud'); if(!b) return; budget=b.dataset.b; document.querySelectorAll('.bud').forEach(x=>x.classList.toggle('on',x===b)); });
+  /* each budget shows a rough total for the project and size above, from the standard formulas: the lower figure is
+     materials and labor, the higher one adds the 10% allowance. Estimate AI's list may differ, so it is only a guide */
+  // short enough for the budget buttons: ₱8,400 · ₱136k · ₱1.25M
+  const roundPeso = n => n >= 1e6 ? '₱' + (n / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M' : n >= 1e4 ? '₱' + Math.round(n / 1000) + 'k' : '₱' + (Math.round(n / 100) * 100).toLocaleString('en-PH');
+  let priceTimer = 0;
+  function priceBudgets(){
+    const p = $('prompt').value.trim(), on = p.length >= 8;
+    let sp = {};
+    if(mode==='small'){ const d = dims(), pd = Estimator.dimsFromPrompt(p); ['l','w','h'].forEach(k=>{ if(!(+$('d-'+k).value > 0) && pd[k] > 0) d[k] = pd[k]; }); if(pd.pieces > 1 && d.pieces===1) d.pieces = pd.pieces; sp = { small:true, dims:d }; }
+    const seen = new Set();
+    document.querySelectorAll('.bud').forEach(b=>{
+      const el = b.querySelector('.pr'); let txt = '';
+      if(on){ try{ const r = Estimator.generate({ prompt:p, sqm:$('sqm').value, budget:b.dataset.b, spec:sp }); if(r.grand > 0) txt = roundPeso(r.materials + r.labor) + ' – ' + roundPeso(r.grand); }catch(e){} }
+      el.textContent = txt; if(txt) seen.add(txt);
+    });
+    /* some projects use the same materials at every budget (one paint line, for example): say so rather than leave it a puzzle */
+    $('bud-sub').textContent = !on ? 'Describe your project above to see a rough price for each.'
+      : seen.size === 1 ? 'Rough total for this size, labor included. This kind of project uses the same materials at every budget.'
+      : 'Rough totals for this size, labor included. The higher figure adds a 10% allowance, and your final list may differ.';
+  }
+  const schedulePrices = () => { clearTimeout(priceTimer); priceTimer = setTimeout(priceBudgets, 150); };
+  ['prompt','sqm','d-l','d-w','d-h','d-n'].forEach(id=>{ const el=$(id); if(el) el.addEventListener('input', schedulePrices); });
+  ['mode','suggest','suggest-s'].forEach(id=>{ const el=$(id); if(el) el.addEventListener('click', schedulePrices); });
 
   /* ── step navigation ── */
   /* only the parts this kind of project has (a restroom has no ceiling on its list); a hidden one is never ticked */
@@ -587,7 +612,7 @@ VH.ready.then(function(){
   function showFile(){
     const up=$('up'); up.classList.toggle('has', !!bp); up.classList.remove('err'); $('e-bp').textContent='';
     if(!bp){ $('up-t').textContent='Click to upload or drag your plan here'; $('up-s').textContent=''; $('up-prev').hidden=true; return; }
-    $('up-t').textContent = bp.name; $('up-s').textContent = (bp.size?(bp.size/1048576).toFixed(2)+' MB · ':'')+'click to replace';
+    $('up-t').textContent = bp.name; $('up-s').textContent = (bp.size ? (bp.size < 1048576 ? Math.max(1, Math.round(bp.size/1024))+' KB' : (bp.size/1048576).toFixed(1)+' MB')+' · ' : '')+'click to replace';
     if(bp.preview){ $('up-prev').src=bp.preview; $('up-prev').hidden=false; } else $('up-prev').hidden=true;
   }
   function setFile(f){
@@ -699,11 +724,24 @@ VH.ready.then(function(){
     spec.dims = d;
     return { sqm, notes };
   }
-  /* why the list came from the standard formulas instead */
+  /* Google's daily free limits start again at midnight Pacific time, shown here in the customer's own clock */
+  function quotaReset(now = new Date()){
+    try{
+      const p = {};
+      new Intl.DateTimeFormat('en-US', { timeZone:'America/Los_Angeles', hourCycle:'h23', hour:'numeric', minute:'numeric', second:'numeric' }).formatToParts(now).forEach(x => { p[x.type] = +x.value; });
+      const at = new Date(now.getTime() + (86400 - (p.hour % 24) * 3600 - p.minute * 60 - p.second) * 1000);
+      if(isNaN(at)) return '';
+      const t = at.toLocaleTimeString('en-PH', { hour:'numeric', minute:'2-digit' });
+      return at.toDateString() === now.toDateString() ? t : t + ' tomorrow';
+    }catch(e){ return ''; }
+  }
+  /* why the list came from the standard formulas instead. "busy" has three causes, and each needs a different wait */
   function aiNotice(e){
-    const code = e && e.code;
+    const code = e && e.code, msg = (e && e.message) || '';
     const tail = ', so this list comes from our standard formulas.';
-    if(code==='busy') return 'Estimate AI has reached its free limit for now'+tail+' Try again in a few minutes.';
+    if(code==='busy' && /too many estimates/i.test(msg)) return 'You asked for several estimates in a short time'+tail+' Try again in a minute.';
+    if(code==='busy' && (e.status===503 || /overloaded/i.test(msg))) return 'Google’s AI servers are busy right now'+tail+' Try again in a minute.';
+    if(code==='busy'){ const t = quotaReset(); return 'Estimate AI has reached its free limit for now'+tail+' Try again in a minute. If this note comes back, today’s free estimates are used up'+(t ? ' until '+t : ' for today')+'.'; }
     if(code==='offline' || code==='not_configured') return 'Estimate AI isn’t switched on for this copy of the site'+tail;
     if(code==='timeout') return 'Estimate AI took too long to answer'+tail+' Try again for a list read by AI.';
     if(code==='blocked') return 'Estimate AI couldn’t read this description'+tail;
@@ -763,8 +801,8 @@ VH.ready.then(function(){
       /* without Estimate AI, the sizes and number of pieces a small project's description gives still count */
       const sizes = applySizes(plan || (mode==='small' ? { dims: Estimator.dimsFromPrompt(prompt) } : null), sqm);
       const steps = mode==='small'
-        ? [spec.hasBlueprint ? 'Adding “'+spec.blueprintName+'” to your estimate' : 'Working from your measurements', 'Working out materials for '+sizeText(spec.dims), 'Matching items to Vreymar shelf prices', 'Compiling your materials list']
-        : ['Adding plan “'+spec.blueprintName+'” to your estimate', 'Applying site details: '+spec.floorLevel.toLowerCase()+', '+spec.siteAccess.toLowerCase(), 'Calculating quantities for '+num(sizes.sqm)+' sqm', 'Matching items to Vreymar shelf prices', 'Compiling your materials list'];
+        ? [spec.hasBlueprint ? 'Keeping “'+spec.blueprintName+'” with your estimate for our staff' : 'Working from your measurements', 'Working out materials for '+sizeText(spec.dims), 'Matching items to Vreymar shelf prices', 'Compiling your materials list']
+        : ['Keeping your plan “'+spec.blueprintName+'” for our staff to check', 'Applying site details: '+spec.floorLevel.toLowerCase()+', '+spec.siteAccess.toLowerCase(), 'Calculating quantities for '+num(sizes.sqm)+' sqm', 'Matching items to Vreymar shelf prices', 'Compiling your materials list'];
       for(let i=0;i<steps.length;i++){
         await wait(360); if(my!==ticket) return;
         add(steps[i]); $('ld-fill').style.width = (12 + (i+1)/steps.length*88)+'%';
@@ -906,7 +944,7 @@ VH.ready.then(function(){
 
   // URL params from home page (already filled in above, before loading)
   const P = new URLSearchParams(location.search);
-  updateDetected(); restoreSpec();
+  updateDetected(); restoreSpec(); priceBudgets();
   // shortcuts (home slip, saved links) never skip the plan: they prefill step 1 and open step 2
   if(P.get('go')==='1' && P.get('q')){ $('to-step-2').click(); if($('step-2').hidden) $('step-1').hidden = false; }
 });

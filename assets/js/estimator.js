@@ -451,7 +451,7 @@
       const res = await fetch(AI_URL, { method: 'POST', headers, body: JSON.stringify(body), signal: ctl.signal });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json || !json.ok || !json.plan) {
-        throw Object.assign(new Error((json && json.message) || 'Estimate AI is unavailable.'), { code: (json && json.error) || (res.status === 404 ? 'not_configured' : 'http_' + res.status) });
+        throw Object.assign(new Error((json && json.message) || 'Estimate AI is unavailable.'), { code: (json && json.error) || (res.status === 404 ? 'not_configured' : 'http_' + res.status), status: res.status });
       }
       return { plan: json.plan, model: json.model || '' };
     } catch (e) {
