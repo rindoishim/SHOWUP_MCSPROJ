@@ -10,7 +10,7 @@
 --      a SHA-256 hash of it, and it expires (12 hours, or 30 days with
 --      "Remember me"). Signing out deletes it.
 --   2. Access rules (Row Level Security): every table checks who is asking.
---        guests        see products and categories only
+--        guests        see products (not the store's buying price) and categories only
 --        customers     see and change only their own account, orders and requests
 --        cashier       POS sales; reads orders for the dashboard and reports
 --        inventory     products, stock, categories, orders and replacements
@@ -496,10 +496,40 @@ create policy "admin deletes requests" on replacements for delete using ((select
 create policy "staff read stock history" on stock_log for select using ((select vh_has('{ADMIN,CASHIER,INVENTORY_STAFF}')));
 revoke insert, update, delete on stock_log from anon, authenticated;
 
+-- ---------------------------------------------------------------- staff-only columns
+-- products.cost is the store's buying price: with it anyone could work out the margins, so only staff
+-- may read it. Guests and staff reach the database with the same public website key (the "anon" role),
+-- and staff differ only by their session, which a column privilege can't see. So:
+--   1. the website key may read every products column except cost
+--      (asking for cost, or for select=*, gets "permission denied for table products");
+--   2. signed-in staff (admin, cashier, inventory) read cost through vh_product_costs(), which checks the session.
+-- Adding and editing products, cost included, still follows the "stock staff" rules above.
+-- threshold (reorder level) and location (aisle) stay readable: the shop shows customers
+-- "Low stock" and "Where in store".
+-- A column added to products later can't be read by the website until this file is run again.
+do $$
+declare readable text;
+begin
+  select string_agg(quote_ident(attname), ', ' order by attnum) into readable
+    from pg_attribute
+   where attrelid = 'public.products'::regclass and attnum > 0 and not attisdropped and attname <> 'cost';
+  -- taking back the read on the whole table also takes back any column reads given before
+  revoke select on products from public, anon, authenticated;
+  execute format('grant select (%s) on products to anon, authenticated', readable);
+end $$;
+
+-- Every product's buying price, for signed-in staff only: guests and customers get no rows
+create or replace function vh_product_costs() returns table (id integer, cost numeric)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.cost from products p
+   where (select vh_has('{ADMIN,CASHIER,INVENTORY_STAFF}'))
+   order by p.id;
+$$;
+
 -- ---------------------------------------------------------------- function access
 revoke execute on function vh_move_stock(int, int, text, text, boolean), vh_new_session(int, boolean),
   vh_free_username(text), vh_token_hash(text) from public, anon, authenticated;
 grant execute on function vh_login(text, text, boolean), vh_logout(), vh_register(jsonb, text, boolean),
   vh_social_login(text, text, jsonb, boolean), vh_create_user(jsonb, text), vh_set_password(int, text),
   vh_change_password(int, text, text), vh_adjust_stock(int, int, text, text), vh_next_ref(text), vh_slot_load(),
-  vh_uid(), vh_role(), vh_has(text[]), vh_trusted() to anon, authenticated;
+  vh_product_costs(), vh_uid(), vh_role(), vh_has(text[]), vh_trusted() to anon, authenticated;

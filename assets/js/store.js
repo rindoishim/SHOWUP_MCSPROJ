@@ -42,11 +42,13 @@
   const MEM = {};   // table key -> JSON text of the rows, as the pages see them
   const SNAP = {};  // table key -> Map(primary key -> JSON text) as last saved, to find what changed
 
-  /* JS field -> database column. Fields not listed are kept in the row's "extra" JSON column. */
+  /* JS field -> database column. Fields not listed are kept in the row's "extra" JSON column.
+     staffOnly: columns guests can't read (the buying price, see supabase/security.sql). No table request asks
+     for them; for signed-in staff, staffCols() gets them from the database function named in staffFn. */
   const cols = s => s.split(/\s+/).filter(Boolean).map(p => { const [js, col] = p.split(':'); return [js, col || js]; });
   const TABLES = {
     [K.categories]: { table: 'categories', pk: 'id', order: 'id', cols: cols('id name icon color desc:description') },
-    [K.products]: { table: 'products', pk: 'id', order: 'id', cols: cols('id sku name catId:cat_id homeCatId:home_cat_id price cost stock threshold unit brand rating badge orig desc:description location img specs') },
+    [K.products]: { table: 'products', pk: 'id', order: 'id', staffOnly: ['cost'], staffFn: 'vh_product_costs', cols: cols('id sku name catId:cat_id homeCatId:home_cat_id price cost stock threshold unit brand rating badge orig desc:description location img specs') },
     [K.users]: { table: 'users', pk: 'id', order: 'id', secret: 'password', cols: cols('id first:first_name last:last_name email username contact address city province role status createdAt:created_at picture oauth') },
     [K.orders]: { table: 'orders', pk: 'ref', order: 'placed_at.desc', cols: cols('ref userId:user_id customer phone email method address notes placedAt:placed_at items subtotal promo discount fee vat total pay payRef:pay_ref proof schedule status history payment receipt paidAt:paid_at') },
     [K.tx]: { table: 'transactions', pk: 'ref', order: 'at', cols: cols('ref at customer items subtotal discPct:disc_pct discount vat total payMethod:pay_method tendered payRef:pay_ref cashier') },
@@ -56,7 +58,8 @@
   const keyOf = (T, o) => T.pk ? String(o[T.pk]) : [o.at, o.id, o.delta, o.reason].join('|');
   /* the columns the database really has: a column added by a newer SQL file that hasn't been run yet is skipped */
   const liveCols = T => T.missing ? T.cols.filter(c => !T.missing.has(c[1])) : T.cols;
-  const selectOf = (T, skip) => liveCols(T).map(c => c[1]).filter(c => !(skip || []).includes(c)).concat(T.noExtra ? [] : ['extra']).join(',');
+  /* the columns to ask for: never the staff-only ones (the database refuses them) */
+  const selectOf = (T, skip) => liveCols(T).map(c => c[1]).filter(c => !(skip || []).includes(c) && !(T.staffOnly || []).includes(c)).concat(T.noExtra ? [] : ['extra']).join(',');
   function toRow(T, o) {
     const row = {}, extra = {};
     const known = new Set(liveCols(T).map(c => c[0]));
@@ -89,7 +92,7 @@
     });
     const text = await res.text();
     const json = text ? (() => { try { return JSON.parse(text); } catch (e) { return text; } })() : null;
-    if (!res.ok) throw new Error(dbMessage(json, res.status));
+    if (!res.ok) { const err = new Error(dbMessage(json, res.status)); err.code = json && json.code; throw err; }
     return json;
   }
   /* Turn database errors into messages people understand */
@@ -102,6 +105,20 @@
     return msg || ('Database error ' + status);
   }
   const rpc = (fn, args) => api('rpc/' + fn, { method: 'POST', body: args });
+
+  /* Staff-only columns (the buying price): only asked for when staff are signed in. The database function
+     checks the session itself and sends nothing to anyone else. Returns Map(primary key -> row), or null. */
+  async function staffCols(T) {
+    if (!T.staffOnly || !Auth.isStaff(Auth.current())) return null;
+    const pkCol = T.cols.find(c => c[0] === T.pk)[1];
+    let rows;
+    try { rows = await rpc(T.staffFn, {}); }
+    catch (e) {
+      if (e.code !== 'PGRST202') throw e; // PGRST202: no such function yet, so the newest security.sql hasn't been run,
+      rows = await api(T.table + '?select=' + [pkCol, ...T.staffOnly].join(',')); // and the column can still be read directly
+    }
+    return new Map((rows || []).map(r => [String(r[pkCol]), r]));
+  }
 
   /* Saves run one after another so they reach the database in the order they happened */
   let queue = Promise.resolve(), pending = 0;
@@ -177,6 +194,11 @@
       MEM[key] = JSON.stringify(list);
       SNAP[key] = new Map(list.map(o => [keyOf(T, o), JSON.stringify(o)]));
     })]);
+    // now that the account is known: signed-in staff also get the columns guests can't read (the buying price)
+    for (const [key, T] of Object.entries(TABLES)) {
+      const extra = await staffCols(T);
+      if (extra) keepLocal(key, JSON.parse(MEM[key]).map(o => Object.assign(o, fromRow(T, extra.get(String(o[T.pk])) || {}))));
+    }
   }
   function showDbDown(err) {
     console.error('Could not load data from the database:', err);
@@ -216,11 +238,15 @@
     const light = selectOf(T, skip).split(',');
     const tail = '&order=' + T.order + (T.limit ? '&limit=' + T.limit : '');
     const before = writes;
-    const rows = await api(T.table + '?select=' + light.join(',') + tail);
+    const [rows, extra] = await Promise.all([api(T.table + '?select=' + light.join(',') + tail), staffCols(T)]);
+    const pkCol = T.cols.find(c => c[0] === T.pk)[1];
+    const withStaff = list => { if (extra) list.forEach(r => Object.assign(r, extra.get(String(r[pkCol])))); return list; };
+    withStaff(rows);
+    const compare = extra ? light.concat(T.staffOnly) : light; // staff: a cost changed on another device counts too
     const local = new Map(JSON.parse(MEM[key] || '[]').map(o => [String(o[T.pk]), toRow(T, o)]));
-    const changed = rows.length !== local.size || rows.some(r => { const l = local.get(String(r[T.cols.find(c => c[0] === T.pk)[1]])); return !l || light.some(c => !sameVal(r[c], l[c])); });
+    const changed = rows.length !== local.size || rows.some(r => { const l = local.get(String(r[pkCol])); return !l || compare.some(c => !sameVal(r[c], l[c])); });
     if (!changed) return null;
-    const full = skip.length ? await api(T.table + '?select=' + selectOf(T) + tail) : rows;
+    const full = skip.length ? withStaff(await api(T.table + '?select=' + selectOf(T) + tail)) : rows;
     if (writes !== before || pending > 0) return null; // a save of ours is on its way: check again next round
     const list = full.map(r => fromRow(T, r));
     const added = list.filter(o => !local.has(String(o[T.pk]))).map(o => o[T.pk]);
@@ -357,205 +383,208 @@
     { id: 13, name: 'Adhesives & Sealants', icon: '', color: 'yellow', desc: 'Glue, epoxy, sealant, construction adhesive' }
   ];
 
-  // [id, sku, name, catId, price, cost, stock, threshold, unit, brand, rating, badge, orig, desc]
+  // [id, sku, name, catId, price, stock, threshold, unit, brand, rating, badge, orig, desc]
   const P = [
-    [1, 'HW-001', 'Hex Bolt M12 × 50mm', 1, 8.5, 4, 250, 30, 'pcs', 'FastenPro', 4.8, 'hot', null, 'Zinc-plated, high-tensile hex bolt for structural connections.'],
-    [2, 'HW-002', 'Steel Nut M12', 1, 3, 1.5, 300, 50, 'pcs', 'FastenPro', 4.5, null, null, 'Zinc-plated steel nut for M12 bolts.'],
-    [3, 'HW-003', 'Flathead Wood Screw 3"', 1, 2.5, 1, 18, 20, 'pcs', 'BuildRight', 4.2, null, null, 'Self-tapping bugle-head screw for wood.'],
-    [4, 'HW-004', 'Anchor Bolt 3/4" × 6"', 1, 45, 28, 120, 20, 'pcs', 'FastenPro', 4.6, 'sale', 55, 'Expansion anchor for concrete and masonry.'],
-    [5, 'HW-005', 'Common Wire Nails 2" (1kg)', 1, 48, 30, 200, 30, 'kg', 'Generic', 4.4, 'hot', null, 'Bright common wire nails for general carpentry.'],
-    [6, 'HW-006', 'Concrete Nails 2" (1kg)', 1, 75, 45, 90, 20, 'kg', 'Generic', 4.3, null, null, 'Hardened concrete nails for masonry fastening.'],
-    [7, 'PT-001', 'Angle Grinder 4"', 2, 1850, 1200, 12, 5, 'pcs', 'PowerMax', 4.9, 'hot', 2100, '750W, 11,000 RPM, includes 2 grinding discs.'],
-    [8, 'PT-002', 'Electric Drill 13mm', 2, 2200, 1500, 8, 5, 'pcs', 'PowerMax', 4.7, 'new', null, '500W reversible variable-speed drill, keyless chuck.'],
-    [9, 'PT-003', 'Jigsaw 500W', 2, 3200, 2200, 5, 4, 'pcs', 'CutPro', 4.6, 'sale', 3800, 'Pendulum jigsaw with 4 orbital settings.'],
-    [10, 'PT-004', 'Circular Saw 7-1/4"', 2, 4500, 3100, 6, 3, 'pcs', 'CutPro', 4.8, null, null, '1400W, 5,800 RPM, 0–45° bevel cut.'],
-    [11, 'HT-001', 'Claw Hammer 16oz', 3, 185, 100, 35, 10, 'pcs', 'ToolKing', 4.5, null, null, 'Fiberglass handle with anti-vibration grip.'],
-    [12, 'HT-002', 'Adjustable Wrench 12"', 3, 320, 175, 22, 8, 'pcs', 'ToolKing', 4.7, null, null, 'Chrome-vanadium steel, 0–35mm jaw.'],
-    [13, 'HT-003', 'Tape Measure 5m', 3, 95, 50, 3, 10, 'pcs', 'MeasurePro', 4.4, 'sale', 120, 'Auto-lock blade with nylon coating.'],
-    [14, 'HT-004', 'Spirit Level 24"', 3, 280, 160, 18, 5, 'pcs', 'LevelPro', 4.6, 'new', null, 'Aluminum body, 3 vials, ±0.5mm/m accuracy.'],
-    [15, 'HT-005', 'Masonry Trowel 7"', 3, 120, 65, 40, 10, 'pcs', 'ToolKing', 4.3, null, null, 'Forged steel trowel with wood handle.'],
-    [16, 'HT-006', 'Paint Roller Set 9"', 3, 165, 90, 30, 8, 'set', 'ColorMaster', 4.4, null, null, 'Roller frame, 2 covers and tray.'],
-    [17, 'EL-001', 'Circuit Breaker 20A', 4, 650, 380, 40, 15, 'pcs', 'ElecSafe', 4.9, 'sale', 820, 'Single-pole plug-in breaker, PEC compliant.'],
-    [18, 'EL-002', 'THHN Wire 2.0mm² (per meter)', 4, 12, 7, 600, 100, 'm', 'Pacific Supreme', 4.7, null, null, 'Copper THHN, heat and moisture resistant. For lighting circuits.'],
-    [19, 'EL-003', 'THHN Wire 3.5mm² (per meter)', 4, 19, 11, 400, 80, 'm', 'Pacific Supreme', 4.6, null, null, 'Copper THHN for outlet and appliance circuits.'],
-    [20, 'EL-004', 'Duplex Outlet 3-Pin with Plate', 4, 185, 100, 60, 15, 'pcs', 'Panasonic', 4.4, null, null, '15A 250V universal outlet with grounding.'],
-    [21, 'EL-005', '1-Way Switch with Plate', 4, 120, 65, 70, 15, 'pcs', 'Panasonic', 4.5, null, null, '10A 250V rocker switch for lighting.'],
-    [22, 'EL-006', 'LED Bulb 9W Daylight', 4, 145, 80, 80, 20, 'pcs', 'Philips', 4.8, null, null, '806 lumens, E27 base, 15,000-hour life.'],
-    [23, 'EL-007', 'LED Downlight 10W', 4, 220, 130, 55, 10, 'pcs', 'BrightPH', 4.8, 'sale', 280, 'Slim recessed panel, 3000K warm white.'],
-    [24, 'EL-008', 'PVC Conduit 1/2" × 3m', 4, 85, 45, 120, 30, 'pcs', 'Western Tube', 4.4, null, null, 'Rigid PVC conduit for concealed wiring.'],
-    [25, 'EL-009', 'Exhaust Fan 8"', 4, 950, 600, 14, 4, 'pcs', 'Panasonic', 4.6, null, null, 'Ceiling/wall exhaust fan for bathrooms and kitchens.'],
-    [26, 'PL-001', 'PVC Pipe 1/2" S40 × 10ft', 5, 95, 49.14, 150, 30, 'pcs', 'Neltex', 4.5, null, null, 'Schedule 40 pressure pipe for potable water.'],
-    [27, 'PL-002', 'PVC Sanitary Pipe 4" × 10ft', 5, 320, 190, 45, 10, 'pcs', 'Neltex', 4.5, null, null, 'For toilet drains and sewer lines.'],
-    [28, 'PL-003', 'PVC Elbow 90° 1/2"', 5, 18, 8, 300, 50, 'pcs', 'Neltex', 4.3, 'new', null, '90-degree Schedule 40 elbow fitting.'],
-    [29, 'PL-004', 'PVC Fittings Set', 5, 480, 280, 20, 5, 'set', 'Neltex', 4.5, null, null, 'Elbows, tees, couplings and unions, 1/2" and 3/4".'],
-    [30, 'PL-005', 'Ball Valve 3/4" Brass', 5, 220, 120, 0, 10, 'pcs', 'ValveKing', 4.6, null, null, 'Full-port brass ball valve, chrome handle.'],
-    [31, 'PL-006', 'Gate Valve 1/2" Brass', 5, 380, 220, 25, 8, 'pcs', 'Kitz', 4.7, 'sale', 450, 'Full-bore gate valve, PN16 rated.'],
-    [32, 'PL-007', 'Toilet Bowl Set (Economy)', 5, 3200, 2200, 10, 3, 'set', 'HCG', 4.3, null, null, 'Close-coupled toilet, single flush, with fittings.'],
-    [33, 'PL-008', 'Toilet Bowl Dual Flush', 5, 5800, 4100, 6, 2, 'set', 'American Standard', 4.8, null, null, 'Close-coupled, 3L/6L dual flush, vitreous china.'],
-    [34, 'PL-009', 'Shower Head Set with Arm', 5, 1200, 700, 15, 4, 'set', 'Peerless', 4.5, null, null, '5 spray settings, 300mm stainless arm.'],
-    [35, 'PL-010', 'Lavatory Sink with Drain', 5, 2200, 1400, 9, 3, 'set', 'Natividad', 4.4, null, null, 'Ceramic lavatory 500×400mm with drain assembly.'],
-    [36, 'PL-011', 'Floor Drain 4" Stainless', 5, 260, 140, 30, 8, 'pcs', 'Generic', 4.2, null, null, 'Stainless strainer with trap.'],
-    [37, 'PL-012', 'Kitchen Sink Stainless Single Bowl', 5, 2650, 1800, 7, 2, 'set', 'Primus', 4.6, null, null, 'Stainless sink with strainer, 80×50cm.'],
-    [38, 'PL-013', 'Kitchen Faucet Gooseneck', 5, 980, 600, 12, 3, 'pcs', 'Primus', 4.5, null, null, 'Swivel gooseneck faucet, chrome finish.'],
-    [39, 'PL-014', 'Teflon Tape', 5, 25, 10, 200, 40, 'roll', 'Generic', 4.2, null, null, 'PTFE thread seal tape.'],
-    [40, 'PA-001', 'Latex Paint White 4L', 6, 739, 484.17, 25, 8, 'gal', 'Boysen', 4.8, null, null, 'Interior/exterior latex, washable, mildew resistant. ~35 sqm per coat.'],
-    [41, 'PA-002', 'Masonry Paint Gray 4L', 6, 620, 400, 18, 6, 'gal', 'Boysen', 4.6, 'sale', 750, 'Alkali-resistant water-based masonry paint.'],
-    [42, 'PA-003', 'Wood Varnish Clear 1L', 6, 185, 110, 30, 8, 'can', 'WoodCare', 4.5, 'new', null, 'Polyurethane varnish, UV resistant.'],
-    [43, 'PA-004', 'Concrete Primer 4L', 6, 520, 330, 20, 6, 'gal', 'Boysen', 4.5, null, null, 'Neutralizing primer for new concrete.'],
-    [44, 'PA-005', 'Skim Coat 20kg', 6, 420, 270, 25, 8, 'bag', 'Bostik', 4.4, null, null, 'Fine plaster finish for smooth walls.'],
-    [45, 'SF-001', 'Safety Helmet ANSI', 7, 280, 150, 15, 5, 'pcs', 'SafeGuard', 4.9, null, null, 'ANSI Z89.1 Type I, 6-point suspension.'],
-    [46, 'SF-002', 'Safety Gloves (Pair)', 7, 85, 40, 40, 10, 'pair', 'SafeGuard', 4.4, 'sale', 100, 'Cut-resistant, EN388 certified.'],
-    [47, 'SF-003', 'Safety Goggles', 7, 120, 60, 30, 8, 'pcs', 'SafeGuard', 4.5, null, null, 'Anti-fog, impact resistant lens.'],
-    [48, 'LW-001', 'Marine Plywood 3/4" 4×8', 8, 1100, 800, 30, 10, 'sheet', 'WoodCraft', 4.8, 'hot', null, 'Phenolic marine plywood, 18mm.'],
-    [49, 'LW-002', '2×4 Lumber 8ft Kiln-Dried', 8, 185, 120, 80, 20, 'pcs', 'WoodCraft', 4.5, null, null, 'KD framing lumber, S4S.'],
-    [50, 'LW-003', 'Gypsum Board 1/2" 4×8', 8, 450, 300, 40, 10, 'sheet', 'Gyproc', 4.6, null, null, 'For ceilings and drywall partitions.'],
-    [51, 'LW-004', 'Metal Furring Channel 5m', 8, 95, 60, 120, 30, 'pcs', 'Generic', 4.3, null, null, 'Galvanized furring for ceiling framing.'],
-    [52, 'MA-001', 'Portland Cement Type 1 (40kg)', 9, 285, 230, 300, 60, 'bag', 'Eagle Cement', 4.9, 'hot', null, 'For mortar, plaster, and concrete.'],
-    [53, 'MA-002', 'Concrete Hollow Block 4"', 9, 14, 9, 2000, 300, 'pcs', 'Generic CHB', 4.4, null, null, '400×200×100mm, for partitions.'],
-    [54, 'MA-003', 'Concrete Hollow Block 6"', 9, 22, 15, 1200, 200, 'pcs', 'Generic CHB', 4.5, null, null, '400×200×150mm, for exterior and load walls.'],
-    [55, 'MA-004', 'Washed Sand', 9, 1200, 850, 40, 8, 'cu.m', 'Local supplier', 4.3, null, null, 'Fine to medium washed river sand.'],
-    [56, 'MA-005', 'Gravel 3/4"', 9, 1400, 1000, 30, 6, 'cu.m', 'Local supplier', 4.3, null, null, 'Crushed gravel for concrete.'],
-    [57, 'MA-006', 'Deformed Bar 10mm × 6m', 9, 195, 150, 400, 80, 'pcs', 'Pag-asa Steel', 4.8, 'hot', null, 'ASTM A615 Grade 40.'],
-    [58, 'MA-007', 'Deformed Bar 12mm × 6m', 9, 285, 220, 250, 50, 'pcs', 'Pag-asa Steel', 4.7, null, null, 'ASTM A615 Grade 40.'],
-    [59, 'MA-008', 'Tie Wire #16 (1kg)', 9, 85, 55, 100, 20, 'kg', 'Generic', 4.2, null, null, 'Annealed wire for tying rebar.'],
-    [60, 'MA-009', 'Waterproofing Slurry 4kg', 9, 850, 560, 20, 5, 'pail', 'Sika', 4.6, null, null, 'Cementitious waterproofing, 2 coats.'],
-    [61, 'TL-001', 'Ceramic Floor Tile 30×30 Anti-slip', 10, 55, 35, 800, 150, 'pcs', 'Mariwasa', 4.5, null, null, 'Matte anti-slip tile for wet areas. ~11 pcs per sqm.'],
-    [62, 'TL-002', 'Ceramic Wall Tile 20×30 Glossy', 10, 42, 26, 1200, 200, 'pcs', 'Mariwasa', 4.4, null, null, 'Glossy white wall tile. ~17 pcs per sqm.'],
-    [63, 'TL-003', 'Porcelain Floor Tile 60×60', 10, 185, 120, 500, 100, 'pcs', 'Mariwasa', 4.7, 'new', null, 'Polished porcelain. ~2.8 pcs per sqm.'],
-    [64, 'TL-004', 'Tile Adhesive 25kg', 10, 420, 280, 60, 15, 'bag', 'Mapei', 4.6, null, null, 'Polymer-modified; covers 4–5 sqm per bag.'],
-    [65, 'TL-005', 'Tile Grout 2kg White', 10, 220, 130, 50, 10, 'pack', 'Mapei', 4.5, null, null, 'Stain-proof, mold-resistant grout.'],
-    [66, 'RF-001', 'GI Corrugated Sheet 8ft Ga.26', 11, 420, 300, 200, 40, 'sheet', 'Generic', 4.4, 'sale', 490, 'Galvanized iron roofing sheet.'],
-    [67, 'RF-002', 'Long-Span Pre-painted Roofing', 11, 380, 260, 300, 60, 'm', 'Union Galvasteel', 4.7, null, null, 'Pre-painted rib-type roofing, cut to length.'],
-    [68, 'RF-003', 'Roofing Tek Screw (box of 100)', 11, 350, 220, 40, 10, 'box', 'Generic', 4.4, null, null, 'Self-drilling screws with washers.'],
-    [69, 'RF-004', 'C-Purlins 2"×3" × 6m', 11, 780, 560, 60, 15, 'pcs', 'Generic', 4.5, null, null, 'Galvanized steel purlins.'],
-    [70, 'RF-005', 'Roof Sealant Tube', 11, 180, 100, 50, 10, 'tube', 'Sika', 4.5, null, null, 'Polyurethane sealant for laps and flashing.'],
-    [71, 'DH-001', 'PVC Door with Frame 70×200', 12, 4500, 3200, 8, 3, 'set', 'Philux', 4.5, null, null, 'Water-resistant PVC door, ideal for bathrooms.'],
-    [72, 'DH-002', 'Flush Door Panel 80×210', 12, 3200, 2200, 10, 3, 'pcs', 'WoodCraft', 4.4, null, null, 'Hollow-core flush door for bedrooms.'],
-    [73, 'DH-003', 'Door Knob with Privacy Lock', 12, 650, 380, 25, 6, 'set', 'KAHA', 4.6, null, null, 'Stainless lever with privacy lock.'],
-    [74, 'DH-004', 'Door Hinges 4" (pair)', 12, 120, 60, 60, 15, 'pair', 'Generic', 4.3, null, null, 'Stainless butt hinges.'],
+    [1, 'HW-001', 'Hex Bolt M12 × 50mm', 1, 8.5, 250, 30, 'pcs', 'FastenPro', 4.8, 'hot', null, 'Zinc-plated, high-tensile hex bolt for structural connections.'],
+    [2, 'HW-002', 'Steel Nut M12', 1, 3, 300, 50, 'pcs', 'FastenPro', 4.5, null, null, 'Zinc-plated steel nut for M12 bolts.'],
+    [3, 'HW-003', 'Flathead Wood Screw 3"', 1, 2.5, 18, 20, 'pcs', 'BuildRight', 4.2, null, null, 'Self-tapping bugle-head screw for wood.'],
+    [4, 'HW-004', 'Anchor Bolt 3/4" × 6"', 1, 45, 120, 20, 'pcs', 'FastenPro', 4.6, 'sale', 55, 'Expansion anchor for concrete and masonry.'],
+    [5, 'HW-005', 'Common Wire Nails 2" (1kg)', 1, 48, 200, 30, 'kg', 'Generic', 4.4, 'hot', null, 'Bright common wire nails for general carpentry.'],
+    [6, 'HW-006', 'Concrete Nails 2" (1kg)', 1, 75, 90, 20, 'kg', 'Generic', 4.3, null, null, 'Hardened concrete nails for masonry fastening.'],
+    [7, 'PT-001', 'Angle Grinder 4"', 2, 1850, 12, 5, 'pcs', 'PowerMax', 4.9, 'hot', 2100, '750W, 11,000 RPM, includes 2 grinding discs.'],
+    [8, 'PT-002', 'Electric Drill 13mm', 2, 2200, 8, 5, 'pcs', 'PowerMax', 4.7, 'new', null, '500W reversible variable-speed drill, keyless chuck.'],
+    [9, 'PT-003', 'Jigsaw 500W', 2, 3200, 5, 4, 'pcs', 'CutPro', 4.6, 'sale', 3800, 'Pendulum jigsaw with 4 orbital settings.'],
+    [10, 'PT-004', 'Circular Saw 7-1/4"', 2, 4500, 6, 3, 'pcs', 'CutPro', 4.8, null, null, '1400W, 5,800 RPM, 0–45° bevel cut.'],
+    [11, 'HT-001', 'Claw Hammer 16oz', 3, 185, 35, 10, 'pcs', 'ToolKing', 4.5, null, null, 'Fiberglass handle with anti-vibration grip.'],
+    [12, 'HT-002', 'Adjustable Wrench 12"', 3, 320, 22, 8, 'pcs', 'ToolKing', 4.7, null, null, 'Chrome-vanadium steel, 0–35mm jaw.'],
+    [13, 'HT-003', 'Tape Measure 5m', 3, 95, 3, 10, 'pcs', 'MeasurePro', 4.4, 'sale', 120, 'Auto-lock blade with nylon coating.'],
+    [14, 'HT-004', 'Spirit Level 24"', 3, 280, 18, 5, 'pcs', 'LevelPro', 4.6, 'new', null, 'Aluminum body, 3 vials, ±0.5mm/m accuracy.'],
+    [15, 'HT-005', 'Masonry Trowel 7"', 3, 120, 40, 10, 'pcs', 'ToolKing', 4.3, null, null, 'Forged steel trowel with wood handle.'],
+    [16, 'HT-006', 'Paint Roller Set 9"', 3, 165, 30, 8, 'set', 'ColorMaster', 4.4, null, null, 'Roller frame, 2 covers and tray.'],
+    [17, 'EL-001', 'Circuit Breaker 20A', 4, 650, 40, 15, 'pcs', 'ElecSafe', 4.9, 'sale', 820, 'Single-pole plug-in breaker, PEC compliant.'],
+    [18, 'EL-002', 'THHN Wire 2.0mm² (per meter)', 4, 12, 600, 100, 'm', 'Pacific Supreme', 4.7, null, null, 'Copper THHN, heat and moisture resistant. For lighting circuits.'],
+    [19, 'EL-003', 'THHN Wire 3.5mm² (per meter)', 4, 19, 400, 80, 'm', 'Pacific Supreme', 4.6, null, null, 'Copper THHN for outlet and appliance circuits.'],
+    [20, 'EL-004', 'Duplex Outlet 3-Pin with Plate', 4, 185, 60, 15, 'pcs', 'Panasonic', 4.4, null, null, '15A 250V universal outlet with grounding.'],
+    [21, 'EL-005', '1-Way Switch with Plate', 4, 120, 70, 15, 'pcs', 'Panasonic', 4.5, null, null, '10A 250V rocker switch for lighting.'],
+    [22, 'EL-006', 'LED Bulb 9W Daylight', 4, 145, 80, 20, 'pcs', 'Philips', 4.8, null, null, '806 lumens, E27 base, 15,000-hour life.'],
+    [23, 'EL-007', 'LED Downlight 10W', 4, 220, 55, 10, 'pcs', 'BrightPH', 4.8, 'sale', 280, 'Slim recessed panel, 3000K warm white.'],
+    [24, 'EL-008', 'PVC Conduit 1/2" × 3m', 4, 85, 120, 30, 'pcs', 'Western Tube', 4.4, null, null, 'Rigid PVC conduit for concealed wiring.'],
+    [25, 'EL-009', 'Exhaust Fan 8"', 4, 950, 14, 4, 'pcs', 'Panasonic', 4.6, null, null, 'Ceiling/wall exhaust fan for bathrooms and kitchens.'],
+    [26, 'PL-001', 'PVC Pipe 1/2" S40 × 10ft', 5, 95, 150, 30, 'pcs', 'Neltex', 4.5, null, null, 'Schedule 40 pressure pipe for potable water.'],
+    [27, 'PL-002', 'PVC Sanitary Pipe 4" × 10ft', 5, 320, 45, 10, 'pcs', 'Neltex', 4.5, null, null, 'For toilet drains and sewer lines.'],
+    [28, 'PL-003', 'PVC Elbow 90° 1/2"', 5, 18, 300, 50, 'pcs', 'Neltex', 4.3, 'new', null, '90-degree Schedule 40 elbow fitting.'],
+    [29, 'PL-004', 'PVC Fittings Set', 5, 480, 20, 5, 'set', 'Neltex', 4.5, null, null, 'Elbows, tees, couplings and unions, 1/2" and 3/4".'],
+    [30, 'PL-005', 'Ball Valve 3/4" Brass', 5, 220, 0, 10, 'pcs', 'ValveKing', 4.6, null, null, 'Full-port brass ball valve, chrome handle.'],
+    [31, 'PL-006', 'Gate Valve 1/2" Brass', 5, 380, 25, 8, 'pcs', 'Kitz', 4.7, 'sale', 450, 'Full-bore gate valve, PN16 rated.'],
+    [32, 'PL-007', 'Toilet Bowl Set (Economy)', 5, 3200, 10, 3, 'set', 'HCG', 4.3, null, null, 'Close-coupled toilet, single flush, with fittings.'],
+    [33, 'PL-008', 'Toilet Bowl Dual Flush', 5, 5800, 6, 2, 'set', 'American Standard', 4.8, null, null, 'Close-coupled, 3L/6L dual flush, vitreous china.'],
+    [34, 'PL-009', 'Shower Head Set with Arm', 5, 1200, 15, 4, 'set', 'Peerless', 4.5, null, null, '5 spray settings, 300mm stainless arm.'],
+    [35, 'PL-010', 'Lavatory Sink with Drain', 5, 2200, 9, 3, 'set', 'Natividad', 4.4, null, null, 'Ceramic lavatory 500×400mm with drain assembly.'],
+    [36, 'PL-011', 'Floor Drain 4" Stainless', 5, 260, 30, 8, 'pcs', 'Generic', 4.2, null, null, 'Stainless strainer with trap.'],
+    [37, 'PL-012', 'Kitchen Sink Stainless Single Bowl', 5, 2650, 7, 2, 'set', 'Primus', 4.6, null, null, 'Stainless sink with strainer, 80×50cm.'],
+    [38, 'PL-013', 'Kitchen Faucet Gooseneck', 5, 980, 12, 3, 'pcs', 'Primus', 4.5, null, null, 'Swivel gooseneck faucet, chrome finish.'],
+    [39, 'PL-014', 'Teflon Tape', 5, 25, 200, 40, 'roll', 'Generic', 4.2, null, null, 'PTFE thread seal tape.'],
+    [40, 'PA-001', 'Latex Paint White 4L', 6, 739, 25, 8, 'gal', 'Boysen', 4.8, null, null, 'Interior/exterior latex, washable, mildew resistant. ~35 sqm per coat.'],
+    [41, 'PA-002', 'Masonry Paint Gray 4L', 6, 620, 18, 6, 'gal', 'Boysen', 4.6, 'sale', 750, 'Alkali-resistant water-based masonry paint.'],
+    [42, 'PA-003', 'Wood Varnish Clear 1L', 6, 185, 30, 8, 'can', 'WoodCare', 4.5, 'new', null, 'Polyurethane varnish, UV resistant.'],
+    [43, 'PA-004', 'Concrete Primer 4L', 6, 520, 20, 6, 'gal', 'Boysen', 4.5, null, null, 'Neutralizing primer for new concrete.'],
+    [44, 'PA-005', 'Skim Coat 20kg', 6, 420, 25, 8, 'bag', 'Bostik', 4.4, null, null, 'Fine plaster finish for smooth walls.'],
+    [45, 'SF-001', 'Safety Helmet ANSI', 7, 280, 15, 5, 'pcs', 'SafeGuard', 4.9, null, null, 'ANSI Z89.1 Type I, 6-point suspension.'],
+    [46, 'SF-002', 'Safety Gloves (Pair)', 7, 85, 40, 10, 'pair', 'SafeGuard', 4.4, 'sale', 100, 'Cut-resistant, EN388 certified.'],
+    [47, 'SF-003', 'Safety Goggles', 7, 120, 30, 8, 'pcs', 'SafeGuard', 4.5, null, null, 'Anti-fog, impact resistant lens.'],
+    [48, 'LW-001', 'Marine Plywood 3/4" 4×8', 8, 1100, 30, 10, 'sheet', 'WoodCraft', 4.8, 'hot', null, 'Phenolic marine plywood, 18mm.'],
+    [49, 'LW-002', '2×4 Lumber 8ft Kiln-Dried', 8, 185, 80, 20, 'pcs', 'WoodCraft', 4.5, null, null, 'KD framing lumber, S4S.'],
+    [50, 'LW-003', 'Gypsum Board 1/2" 4×8', 8, 450, 40, 10, 'sheet', 'Gyproc', 4.6, null, null, 'For ceilings and drywall partitions.'],
+    [51, 'LW-004', 'Metal Furring Channel 5m', 8, 95, 120, 30, 'pcs', 'Generic', 4.3, null, null, 'Galvanized furring for ceiling framing.'],
+    [52, 'MA-001', 'Portland Cement Type 1 (40kg)', 9, 285, 300, 60, 'bag', 'Eagle Cement', 4.9, 'hot', null, 'For mortar, plaster, and concrete.'],
+    [53, 'MA-002', 'Concrete Hollow Block 4"', 9, 14, 2000, 300, 'pcs', 'Generic CHB', 4.4, null, null, '400×200×100mm, for partitions.'],
+    [54, 'MA-003', 'Concrete Hollow Block 6"', 9, 22, 1200, 200, 'pcs', 'Generic CHB', 4.5, null, null, '400×200×150mm, for exterior and load walls.'],
+    [55, 'MA-004', 'Washed Sand', 9, 1200, 40, 8, 'cu.m', 'Local supplier', 4.3, null, null, 'Fine to medium washed river sand.'],
+    [56, 'MA-005', 'Gravel 3/4"', 9, 1400, 30, 6, 'cu.m', 'Local supplier', 4.3, null, null, 'Crushed gravel for concrete.'],
+    [57, 'MA-006', 'Deformed Bar 10mm × 6m', 9, 195, 400, 80, 'pcs', 'Pag-asa Steel', 4.8, 'hot', null, 'ASTM A615 Grade 40.'],
+    [58, 'MA-007', 'Deformed Bar 12mm × 6m', 9, 285, 250, 50, 'pcs', 'Pag-asa Steel', 4.7, null, null, 'ASTM A615 Grade 40.'],
+    [59, 'MA-008', 'Tie Wire #16 (1kg)', 9, 85, 100, 20, 'kg', 'Generic', 4.2, null, null, 'Annealed wire for tying rebar.'],
+    [60, 'MA-009', 'Waterproofing Slurry 4kg', 9, 850, 20, 5, 'pail', 'Sika', 4.6, null, null, 'Cementitious waterproofing, 2 coats.'],
+    [61, 'TL-001', 'Ceramic Floor Tile 30×30 Anti-slip', 10, 55, 800, 150, 'pcs', 'Mariwasa', 4.5, null, null, 'Matte anti-slip tile for wet areas. ~11 pcs per sqm.'],
+    [62, 'TL-002', 'Ceramic Wall Tile 20×30 Glossy', 10, 42, 1200, 200, 'pcs', 'Mariwasa', 4.4, null, null, 'Glossy white wall tile. ~17 pcs per sqm.'],
+    [63, 'TL-003', 'Porcelain Floor Tile 60×60', 10, 185, 500, 100, 'pcs', 'Mariwasa', 4.7, 'new', null, 'Polished porcelain. ~2.8 pcs per sqm.'],
+    [64, 'TL-004', 'Tile Adhesive 25kg', 10, 420, 60, 15, 'bag', 'Mapei', 4.6, null, null, 'Polymer-modified; covers 4–5 sqm per bag.'],
+    [65, 'TL-005', 'Tile Grout 2kg White', 10, 220, 50, 10, 'pack', 'Mapei', 4.5, null, null, 'Stain-proof, mold-resistant grout.'],
+    [66, 'RF-001', 'GI Corrugated Sheet 8ft Ga.26', 11, 420, 200, 40, 'sheet', 'Generic', 4.4, 'sale', 490, 'Galvanized iron roofing sheet.'],
+    [67, 'RF-002', 'Long-Span Pre-painted Roofing', 11, 380, 300, 60, 'm', 'Union Galvasteel', 4.7, null, null, 'Pre-painted rib-type roofing, cut to length.'],
+    [68, 'RF-003', 'Roofing Tek Screw (box of 100)', 11, 350, 40, 10, 'box', 'Generic', 4.4, null, null, 'Self-drilling screws with washers.'],
+    [69, 'RF-004', 'C-Purlins 2"×3" × 6m', 11, 780, 60, 15, 'pcs', 'Generic', 4.5, null, null, 'Galvanized steel purlins.'],
+    [70, 'RF-005', 'Roof Sealant Tube', 11, 180, 50, 10, 'tube', 'Sika', 4.5, null, null, 'Polyurethane sealant for laps and flashing.'],
+    [71, 'DH-001', 'PVC Door with Frame 70×200', 12, 4500, 8, 3, 'set', 'Philux', 4.5, null, null, 'Water-resistant PVC door, ideal for bathrooms.'],
+    [72, 'DH-002', 'Flush Door Panel 80×210', 12, 3200, 10, 3, 'pcs', 'WoodCraft', 4.4, null, null, 'Hollow-core flush door for bedrooms.'],
+    [73, 'DH-003', 'Door Knob with Privacy Lock', 12, 650, 25, 6, 'set', 'KAHA', 4.6, null, null, 'Stainless lever with privacy lock.'],
+    [74, 'DH-004', 'Door Hinges 4" (pair)', 12, 120, 60, 15, 'pair', 'Generic', 4.3, null, null, 'Stainless butt hinges.'],
     // added from the store's own list and shelf photos
-    [75, 'AD-001', 'Mighty Bond Instant Glue 3g', 13, 75, 48.75, 120, 30, 'pcs', 'Pioneer', 0, null, null, 'Instant cyanoacrylate glue for quick repairs.'],
-    [76, 'AD-002', 'Mighty Bond Instant Glue 10g Bottle', 13, 106, 68.9, 60, 15, 'pcs', 'Pioneer', 0, null, null, 'Bigger bottle of the same instant glue.'],
-    [77, 'AD-003', 'Bulldog Superglue All Purpose 3g', 13, 84, 54.6, 80, 20, 'pcs', 'Bulldog', 0, null, null, 'Fast-bonding superglue for most hard surfaces.'],
-    [78, 'AD-004', 'Bulldog Steel Superglue 3g', 13, 89, 57.85, 50, 15, 'pcs', 'Bulldog', 0, null, null, 'Superglue made for metal and hard, solid surfaces.'],
-    [79, 'AD-005', 'No More Nails Adhesive 30g', 13, 45, 29.25, 60, 15, 'tube', 'Bostik', 0, null, null, 'Nail-free construction adhesive with strong initial grab.'],
-    [80, 'AD-006', 'No More Nails Adhesive 100g', 13, 94, 61.1, 40, 10, 'tube', 'Bostik', 0, null, null, 'Nail-free construction adhesive with strong initial grab.'],
-    [81, 'AD-007', 'Epoxy All Purpose 35g Tube', 13, 95, 61.75, 40, 10, 'set', 'Pioneer', 0, null, null, 'Two-part epoxy for general repairs.'],
-    [82, 'AD-008', 'Epoxy All Purpose 1/4 Pint Set', 13, 220, 143.0, 20, 5, 'set', 'Pioneer', 0, null, null, 'Two-can structural epoxy (A and B).'],
-    [83, 'AD-009', 'Epoxy All Purpose 1/2 Pint Set', 13, 390, 253.5, 15, 4, 'set', 'Pioneer', 0, null, null, 'Two-can structural epoxy (A and B).'],
-    [84, 'AD-010', 'Durasteel Five Epoxy 15g', 13, 90, 58.5, 30, 8, 'set', 'Pioneer', 0, null, null, 'Steel-filled epoxy that sets in five minutes.'],
-    [85, 'AD-011', 'Durasteel Five Epoxy 35g', 13, 219, 142.35, 20, 5, 'set', 'Pioneer', 0, null, null, 'Steel-filled epoxy that sets in five minutes.'],
-    [86, 'AD-012', 'Elastoseal Sealant 85g Pouch', 13, 85, 55.25, 40, 10, 'pouch', 'Pioneer', 0, null, null, 'Elastomeric waterproofing sealant for joints and small leaks.'],
-    [87, 'AD-013', 'Elastoseal Roofing Sealant 250g Pouch', 13, 195, 126.75, 30, 8, 'pouch', 'Pioneer', 0, null, null, 'Elastomeric roofing sealant for gutters, flashing and roof joints.'],
-    [88, 'AD-014', 'Super Vulcaseal 1/4 Liter', 13, 260, 169.0, 30, 8, 'can', 'Bostik', 0, null, null, 'All-around waterproofing sealant for roofs and gutters.'],
-    [89, 'AD-015', 'Super Vulcaseal 1/2 Liter', 13, 480, 312.0, 20, 5, 'can', 'Bostik', 0, null, null, 'All-around waterproofing sealant for roofs and gutters.'],
-    [90, 'AD-016', 'Super Vulcaseal 1 Liter', 13, 889, 577.85, 15, 4, 'can', 'Bostik', 0, null, null, 'All-around waterproofing sealant for roofs and gutters.'],
-    [91, 'PA-006', 'Quick Drying Enamel White 1L', 6, 269, 174.85, 30, 8, 'can', 'Boysen', 0, null, null, 'Glossy enamel for wood and metal. Dries to touch in about an hour.'],
-    [92, 'PA-007', 'Quick Drying Enamel Black 1L', 6, 219, 142.35, 25, 8, 'can', 'Boysen', 0, null, null, 'Glossy enamel for wood and metal.'],
-    [93, 'PA-008', 'Quick Drying Enamel White 4L', 6, 949, 616.85, 12, 4, 'gal', 'Boysen', 0, null, null, 'Glossy enamel for wood and metal.'],
-    [94, 'MA-010', 'Portland Cement (repacked) 1kg', 9, 15, 9.75, 100, 20, 'kg', 'Eagle Cement', 0, null, null, 'Repacked at the store for small patching jobs.'],
-    [95, 'MA-011', 'Portland Cement (repacked) 2kg', 9, 28, 18.2, 80, 20, 'pack', 'Eagle Cement', 0, null, null, 'Repacked at the store for small patching jobs.'],
-    [96, 'MA-012', 'Deformed Bar 16mm × 6m', 9, 620, 403.0, 120, 25, 'pcs', 'Pag-asa Steel', 0, null, null, 'ASTM A615 Grade 40 rebar for columns and beams.'],
-    [97, 'PT-005', 'Cutting Disc 4" for Metal', 2, 35, 22.75, 200, 40, 'pcs', 'Generic', 0, null, null, 'Thin abrasive cut-off wheel for angle grinders.'],
-    [98, 'PT-006', 'Cutting Disc 4" for Metal (box of 25)', 2, 800, 520.0, 10, 3, 'box', 'Generic', 0, null, null, 'Box of 25 thin cut-off wheels.'],
-    [99, 'PT-007', 'Diamond Cut-off Disc 4"', 2, 90, 58.5, 40, 10, 'pcs', 'MPT', 0, null, null, 'For tile, concrete and stone. Not for steel.'],
-    [100, 'PT-008', 'Steel Wire Cup Brush 3"', 2, 130, 84.5, 25, 6, 'pcs', 'Topgrade', 0, null, null, 'Removes rust and paint with an angle grinder.'],
-    [101, 'PT-009', 'Wood Spade Bit 1/2"', 2, 65, 42.25, 30, 8, 'pcs', 'Generic', 0, null, null, 'Flat bit for boring holes in wood (pambutas kahoy).'],
-    [102, 'PT-010', 'Wood Spade Bit 3/4"', 2, 75, 48.75, 30, 8, 'pcs', 'Generic', 0, null, null, 'Flat bit for boring holes in wood (pambutas kahoy).'],
-    [103, 'PT-011', 'Wood Spade Bit 1"', 2, 90, 58.5, 25, 6, 'pcs', 'Generic', 0, null, null, 'Flat bit for boring holes in wood (pambutas kahoy).'],
-    [104, 'HT-007', 'Rubber Mallet 8 oz', 3, 180, 117.0, 15, 4, 'pcs', 'Total', 0, null, null, 'For tapping tiles and joints without marking them.'],
-    [105, 'HT-008', 'Rubber Mallet 16 oz', 3, 220, 143.0, 15, 4, 'pcs', 'Total', 0, null, null, 'For tapping tiles and joints without marking them.'],
-    [106, 'HT-009', 'Caulking Gun', 3, 125, 81.25, 20, 5, 'pcs', 'Butterfly', 0, null, null, 'For sealant and adhesive cartridges.'],
-    [107, 'HT-010', 'Aviation Snip 10"', 3, 289, 187.85, 12, 4, 'pcs', 'Butterfly', 0, null, null, 'Cuts GI sheet and thin metal.'],
-    [108, 'HT-011', 'Spirit Level 18"', 3, 220, 143.0, 12, 4, 'pcs', 'LevelPro', 0, null, null, 'Aluminum level bar with 3 vials.'],
-    [109, 'HT-012', 'Grass Cutter Nylon Line 2.4mm × 15m', 3, 60, 39.0, 30, 8, 'roll', 'Powerhouse', 0, null, null, 'Round trimmer line for grass cutters.'],
-    [110, 'EL-010', 'Omni LED Bulb 9W Daylight', 4, 115, 74.75, 60, 15, 'pcs', 'Omni', 0, null, null, 'E27 base, about 800 lumens.'],
-    [111, 'EL-011', 'Philips Essential LED Bulb 13W', 4, 152, 98.8, 40, 10, 'pcs', 'Philips', 0, null, null, 'Cool daylight, E27 base.'],
-    [112, 'EL-012', 'Ceiling Receptacle E27', 4, 39, 25.35, 60, 15, 'pcs', 'Omni', 0, null, null, 'Bulb holder (lagayan ng bulb) for ceilings.'],
-    [113, 'EL-013', 'Surface-Type Switch', 4, 65, 42.25, 40, 10, 'pcs', 'Omni', 0, null, null, 'Single switch for exposed wiring.'],
-    [114, 'EL-014', 'Flat Cord 16/2 (per meter)', 4, 40, 26.0, 300, 60, 'm', 'Boston', 0, null, null, 'Two-wire flat cord for extensions and appliances.'],
-    [115, 'EL-015', 'Speaker Wire (per meter)', 4, 20, 13.0, 300, 60, 'm', 'Generic', 0, null, null, 'Two-core speaker wire, red and black.'],
-    [116, 'PL-015', 'Angle Valve 1/2" Stainless', 5, 145, 94.25, 30, 8, 'pcs', 'Generic', 0, null, null, 'Shut-off valve for sinks and toilets.'],
-    [117, 'PL-016', 'Flexible Supply Hose 12"', 5, 65, 42.25, 30, 8, 'pcs', 'Generic', 0, null, null, 'Braided stainless hose from the angle valve to the faucet or toilet.'],
-    [118, 'PL-017', 'Flexible Supply Hose 18"', 5, 75, 48.75, 30, 8, 'pcs', 'Generic', 0, null, null, 'Braided stainless hose from the angle valve to the faucet or toilet.'],
-    [119, 'PL-018', 'Flexible Supply Hose 20"', 5, 80, 52.0, 30, 8, 'pcs', 'Generic', 0, null, null, 'Braided stainless hose from the angle valve to the faucet or toilet.'],
-    [120, 'PL-019', 'Flexible Supply Hose 22"', 5, 85, 55.25, 30, 8, 'pcs', 'Generic', 0, null, null, 'Braided stainless hose from the angle valve to the faucet or toilet.'],
-    [121, 'PL-020', 'Flexible Supply Hose 26"', 5, 95, 61.75, 30, 8, 'pcs', 'Generic', 0, null, null, 'Braided stainless hose from the angle valve to the faucet or toilet.'],
-    [122, 'DH-005', 'Amerilock Keyed Entry Knob AL 587 S/S', 12, 305, 198.25, 10, 3, 'set', 'Amerilock', 0, null, null, 'ANSI Grade 3 keyed entry knob, stainless finish.'],
-    [123, 'DH-006', 'Amerilock Keyed Entry Knob AL 5607 SSP', 12, 305, 198.25, 10, 3, 'set', 'Amerilock', 0, null, null, 'ANSI Grade 3 keyed entry knob.'],
-    [124, 'DH-007', 'Amerilock Privacy Lockset AL 588 SS', 12, 265, 172.25, 10, 3, 'set', 'Amerilock', 0, null, null, 'Push-button privacy knob for bathrooms and bedrooms.'],
-    [125, 'DH-008', 'Amerilock Handle Lock AL 3800 E', 12, 650, 422.5, 6, 2, 'set', 'Amerilock', 0, null, null, 'Heavy-duty handle lockset with deadlocking latch.'],
-    [126, 'DH-009', 'Topgrade Cylindrical Knob Lockset TLCK 102-AB', 12, 350, 227.5, 8, 2, 'set', 'Topgrade', 0, null, null, 'Antique brass knob lockset, ANSI rated.'],
-    [127, 'DH-010', 'Yale Rim Lock', 12, 930, 604.5, 5, 2, 'set', 'Yale', 0, null, null, 'Surface-mounted rim lock for doors and gates.'],
-    [128, 'DH-011', 'Topgrade Door Chain and Bolt TADCB-1', 12, 180, 117.0, 10, 3, 'set', 'Topgrade', 0, null, null, 'Door chain guard with bolt.'],
-    [129, 'DH-012', 'Yale Brass Padlock 140, 30mm', 12, 240, 156.0, 8, 2, 'pcs', 'Yale', 0, null, null, 'Solid brass padlock with hardened steel shackle.'],
-    [130, 'DH-013', 'Yale Brass Padlock 140, 40mm', 12, 360, 234.0, 8, 2, 'pcs', 'Yale', 0, null, null, 'Solid brass padlock with hardened steel shackle.'],
-    [131, 'DH-014', 'Yale Brass Padlock 140, 50mm', 12, 550, 357.5, 8, 2, 'pcs', 'Yale', 0, null, null, 'Solid brass padlock with hardened steel shackle.'],
-    [132, 'DH-015', 'Topgrade Combination Padlock', 12, 180, 117.0, 10, 3, 'pcs', 'Topgrade', 0, null, null, '4-digit combination padlock, no key needed.'],
-    [133, 'DH-016', 'Amerilock Stainless Door Hinge 4" (pair)', 12, 150, 97.5, 20, 5, 'pair', 'Amerilock', 0, null, null, 'Decorative stainless butt hinge.'],
-    [134, 'DH-017', 'Stanley Door Hinge 3×3" (2-pack)', 12, 250, 162.5, 10, 3, 'pack', 'Stanley', 0, null, null, 'Satin brass door hinge set.'],
-    [135, 'DH-018', 'Hasp and Staple 4"', 12, 150, 97.5, 15, 4, 'set', 'Topgrade', 0, null, null, 'For padlocking doors, gates and cabinets.'],
-    [136, 'DH-019', 'Cabinet Handle Stainless', 12, 25, 16.25, 80, 20, 'pcs', 'Generic', 0, null, null, 'Stainless pull handle for cabinets and drawers.'],
-    [137, 'HW-TM1', 'Tekscrew Metal 1"', 1, 2, 1.3, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for steel purlins and GI sheets.'],
-    [138, 'HW-TM1H', 'Tekscrew Metal 1-1/2"', 1, 3, 1.95, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for steel purlins and GI sheets.'],
-    [139, 'HW-TM2', 'Tekscrew Metal 2"', 1, 3.5, 2.27, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for steel purlins and GI sheets.'],
-    [140, 'HW-TM2H', 'Tekscrew Metal 2-1/2"', 1, 4, 2.6, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for steel purlins and GI sheets.'],
-    [141, 'HW-TM3', 'Tekscrew Metal 3"', 1, 5, 3.25, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for steel purlins and GI sheets.'],
-    [142, 'HW-TW1', 'Tekscrew Wood 1"', 1, 2, 1.3, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for wood purlins and frames.'],
-    [143, 'HW-TW1H', 'Tekscrew Wood 1-1/2"', 1, 2.5, 1.62, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for wood purlins and frames.'],
-    [144, 'HW-TW2', 'Tekscrew Wood 2"', 1, 3, 1.95, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for wood purlins and frames.'],
-    [145, 'HW-TW2H', 'Tekscrew Wood 2-1/2"', 1, 3.5, 2.27, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for wood purlins and frames.'],
-    [146, 'HW-TW3', 'Tekscrew Wood 3"', 1, 4.5, 2.93, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for wood purlins and frames.'],
-    [147, 'HW-CN1', 'Common Wire Nails 1" (1kg)', 1, 48, 31.2, 150, 30, 'kg', 'Generic', 0, null, null, 'Bright common wire nails for general carpentry.'],
-    [148, 'HW-CN1H', 'Common Wire Nails 1-1/2" (1kg)', 1, 48, 31.2, 150, 30, 'kg', 'Generic', 0, null, null, 'Bright common wire nails for general carpentry.'],
-    [149, 'HW-CN2H', 'Common Wire Nails 2-1/2" (1kg)', 1, 48, 31.2, 150, 30, 'kg', 'Generic', 0, null, null, 'Bright common wire nails for general carpentry.'],
-    [150, 'HW-CN3', 'Common Wire Nails 3" (1kg)', 1, 48, 31.2, 150, 30, 'kg', 'Generic', 0, null, null, 'Bright common wire nails for general carpentry.'],
-    [151, 'HW-CN4', 'Common Wire Nails 4" (1kg)', 1, 48, 31.2, 150, 30, 'kg', 'Generic', 0, null, null, 'Bright common wire nails for general carpentry.'],
-    [152, 'HW-KN1', 'Concrete Nails 1" (1kg)', 1, 75, 48.75, 80, 20, 'kg', 'Generic', 0, null, null, 'Hardened concrete nails for masonry fastening.'],
-    [153, 'HW-KN1H', 'Concrete Nails 1-1/2" (1kg)', 1, 75, 48.75, 80, 20, 'kg', 'Generic', 0, null, null, 'Hardened concrete nails for masonry fastening.'],
-    [154, 'HW-KN2H', 'Concrete Nails 2-1/2" (1kg)', 1, 75, 48.75, 80, 20, 'kg', 'Generic', 0, null, null, 'Hardened concrete nails for masonry fastening.'],
-    [155, 'HW-KN3', 'Concrete Nails 3" (1kg)', 1, 75, 48.75, 80, 20, 'kg', 'Generic', 0, null, null, 'Hardened concrete nails for masonry fastening.'],
-    [156, 'HW-KN4', 'Concrete Nails 4" (1kg)', 1, 75, 48.75, 80, 20, 'kg', 'Generic', 0, null, null, 'Hardened concrete nails for masonry fastening.'],
-    [157, 'HW-FN1', 'Finishing Nails 1" (1kg)', 1, 70, 45.5, 60, 15, 'kg', 'Generic', 0, null, null, 'Small-head nails for mouldings and trim.'],
-    [158, 'HW-FN1H', 'Finishing Nails 1-1/2" (1kg)', 1, 70, 45.5, 60, 15, 'kg', 'Generic', 0, null, null, 'Small-head nails for mouldings and trim.'],
-    [159, 'HW-FN2', 'Finishing Nails 2" (1kg)', 1, 70, 45.5, 60, 15, 'kg', 'Generic', 0, null, null, 'Small-head nails for mouldings and trim.'],
-    [160, 'HW-FN2H', 'Finishing Nails 2-1/2" (1kg)', 1, 70, 45.5, 60, 15, 'kg', 'Generic', 0, null, null, 'Small-head nails for mouldings and trim.'],
-    [161, 'HW-FN3', 'Finishing Nails 3" (1kg)', 1, 70, 45.5, 60, 15, 'kg', 'Generic', 0, null, null, 'Small-head nails for mouldings and trim.'],
-    [162, 'HW-UN', 'U-Nails (1kg)', 1, 75, 48.75, 40, 10, 'kg', 'Generic', 0, null, null, 'Staple-shaped nails for wire and fencing.'],
-    [163, 'HW-HN', 'Hardiflex Nails (1kg)', 1, 120, 78.0, 40, 10, 'kg', 'Generic', 0, null, null, 'For fiber cement boards (Hardiflex).'],
-    [164, 'HW-007', 'Blind Rivet 1/8" (300 pcs)', 1, 225, 146.25, 20, 5, 'box', 'Ingco', 0, null, null, 'Aluminum pop rivets for sheet metal.'],
-    [165, 'LW-O14', 'Ordinary Plywood 1/4" 4×8', 8, 432, 280.8, 30, 8, 'sheet', 'Generic', 0, null, null, 'For cabinets, partitions and furniture.'],
-    [166, 'LW-O12', 'Ordinary Plywood 1/2" 4×8', 8, 674, 438.1, 30, 8, 'sheet', 'Generic', 0, null, null, 'For cabinets, partitions and furniture.'],
-    [167, 'LW-O34', 'Ordinary Plywood 3/4" 4×8', 8, 1222, 794.3, 30, 8, 'sheet', 'Generic', 0, null, null, 'For cabinets, partitions and furniture.'],
-    [168, 'LW-M14', 'Marine Plywood 1/4" 4×8', 8, 506, 328.9, 25, 6, 'sheet', 'WoodCraft', 0, null, null, 'Phenolic marine plywood for wet areas.'],
-    [169, 'LW-M12', 'Marine Plywood 1/2" 4×8', 8, 790, 513.5, 25, 6, 'sheet', 'WoodCraft', 0, null, null, 'Phenolic marine plywood for wet areas.'],
-    [170, 'MD-001', 'Colonial Baseboard 1×4 Moulding 8ft', 8, 180, 117.0, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
-    [171, 'MD-002', 'Victorian Baseboard 1×6 Moulding 8ft', 8, 260, 169.0, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
-    [172, 'MD-003', 'Colonial Cornice 1×6 Moulding 8ft', 8, 280, 182.0, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
-    [173, 'MD-004', 'Victorian Cornice Moulding 8ft', 8, 240, 156.0, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
-    [174, 'MD-005', 'P. Cornice Moulding 8ft', 8, 220, 143.0, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
-    [175, 'MD-006', 'Architrave 1×3 Moulding 8ft', 8, 150, 97.5, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
-    [176, 'MD-007', 'Door Casing 1×3 Moulding 8ft', 8, 150, 97.5, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
-    [177, 'MD-008', 'Door Casing 1×2 Moulding 8ft', 8, 110, 71.5, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
-    [178, 'MD-009', 'Colonial Skirting Moulding 8ft', 8, 140, 91.0, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
-    [179, 'MD-010', 'Door Jamb 2×4 Moulding 8ft', 8, 320, 208.0, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
-    [180, 'MD-011', 'Door Jamb 2×6 Moulding 8ft', 8, 450, 292.5, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
-    [181, 'MD-012', 'Quarter Round Moulding 8ft', 8, 60, 39.0, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
-    [182, 'MD-013', 'Tongue and Groove Board Moulding 8ft', 8, 160, 104.0, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
-    [183, 'MD-014', 'V-Cut Board Moulding 8ft', 8, 160, 104.0, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.']
+    [75, 'AD-001', 'Mighty Bond Instant Glue 3g', 13, 75, 120, 30, 'pcs', 'Pioneer', 0, null, null, 'Instant cyanoacrylate glue for quick repairs.'],
+    [76, 'AD-002', 'Mighty Bond Instant Glue 10g Bottle', 13, 106, 60, 15, 'pcs', 'Pioneer', 0, null, null, 'Bigger bottle of the same instant glue.'],
+    [77, 'AD-003', 'Bulldog Superglue All Purpose 3g', 13, 84, 80, 20, 'pcs', 'Bulldog', 0, null, null, 'Fast-bonding superglue for most hard surfaces.'],
+    [78, 'AD-004', 'Bulldog Steel Superglue 3g', 13, 89, 50, 15, 'pcs', 'Bulldog', 0, null, null, 'Superglue made for metal and hard, solid surfaces.'],
+    [79, 'AD-005', 'No More Nails Adhesive 30g', 13, 45, 60, 15, 'tube', 'Bostik', 0, null, null, 'Nail-free construction adhesive with strong initial grab.'],
+    [80, 'AD-006', 'No More Nails Adhesive 100g', 13, 94, 40, 10, 'tube', 'Bostik', 0, null, null, 'Nail-free construction adhesive with strong initial grab.'],
+    [81, 'AD-007', 'Epoxy All Purpose 35g Tube', 13, 95, 40, 10, 'set', 'Pioneer', 0, null, null, 'Two-part epoxy for general repairs.'],
+    [82, 'AD-008', 'Epoxy All Purpose 1/4 Pint Set', 13, 220, 20, 5, 'set', 'Pioneer', 0, null, null, 'Two-can structural epoxy (A and B).'],
+    [83, 'AD-009', 'Epoxy All Purpose 1/2 Pint Set', 13, 390, 15, 4, 'set', 'Pioneer', 0, null, null, 'Two-can structural epoxy (A and B).'],
+    [84, 'AD-010', 'Durasteel Five Epoxy 15g', 13, 90, 30, 8, 'set', 'Pioneer', 0, null, null, 'Steel-filled epoxy that sets in five minutes.'],
+    [85, 'AD-011', 'Durasteel Five Epoxy 35g', 13, 219, 20, 5, 'set', 'Pioneer', 0, null, null, 'Steel-filled epoxy that sets in five minutes.'],
+    [86, 'AD-012', 'Elastoseal Sealant 85g Pouch', 13, 85, 40, 10, 'pouch', 'Pioneer', 0, null, null, 'Elastomeric waterproofing sealant for joints and small leaks.'],
+    [87, 'AD-013', 'Elastoseal Roofing Sealant 250g Pouch', 13, 195, 30, 8, 'pouch', 'Pioneer', 0, null, null, 'Elastomeric roofing sealant for gutters, flashing and roof joints.'],
+    [88, 'AD-014', 'Super Vulcaseal 1/4 Liter', 13, 260, 30, 8, 'can', 'Bostik', 0, null, null, 'All-around waterproofing sealant for roofs and gutters.'],
+    [89, 'AD-015', 'Super Vulcaseal 1/2 Liter', 13, 480, 20, 5, 'can', 'Bostik', 0, null, null, 'All-around waterproofing sealant for roofs and gutters.'],
+    [90, 'AD-016', 'Super Vulcaseal 1 Liter', 13, 889, 15, 4, 'can', 'Bostik', 0, null, null, 'All-around waterproofing sealant for roofs and gutters.'],
+    [91, 'PA-006', 'Quick Drying Enamel White 1L', 6, 269, 30, 8, 'can', 'Boysen', 0, null, null, 'Glossy enamel for wood and metal. Dries to touch in about an hour.'],
+    [92, 'PA-007', 'Quick Drying Enamel Black 1L', 6, 219, 25, 8, 'can', 'Boysen', 0, null, null, 'Glossy enamel for wood and metal.'],
+    [93, 'PA-008', 'Quick Drying Enamel White 4L', 6, 949, 12, 4, 'gal', 'Boysen', 0, null, null, 'Glossy enamel for wood and metal.'],
+    [94, 'MA-010', 'Portland Cement (repacked) 1kg', 9, 15, 100, 20, 'kg', 'Eagle Cement', 0, null, null, 'Repacked at the store for small patching jobs.'],
+    [95, 'MA-011', 'Portland Cement (repacked) 2kg', 9, 28, 80, 20, 'pack', 'Eagle Cement', 0, null, null, 'Repacked at the store for small patching jobs.'],
+    [96, 'MA-012', 'Deformed Bar 16mm × 6m', 9, 620, 120, 25, 'pcs', 'Pag-asa Steel', 0, null, null, 'ASTM A615 Grade 40 rebar for columns and beams.'],
+    [97, 'PT-005', 'Cutting Disc 4" for Metal', 2, 35, 200, 40, 'pcs', 'Generic', 0, null, null, 'Thin abrasive cut-off wheel for angle grinders.'],
+    [98, 'PT-006', 'Cutting Disc 4" for Metal (box of 25)', 2, 800, 10, 3, 'box', 'Generic', 0, null, null, 'Box of 25 thin cut-off wheels.'],
+    [99, 'PT-007', 'Diamond Cut-off Disc 4"', 2, 90, 40, 10, 'pcs', 'MPT', 0, null, null, 'For tile, concrete and stone. Not for steel.'],
+    [100, 'PT-008', 'Steel Wire Cup Brush 3"', 2, 130, 25, 6, 'pcs', 'Topgrade', 0, null, null, 'Removes rust and paint with an angle grinder.'],
+    [101, 'PT-009', 'Wood Spade Bit 1/2"', 2, 65, 30, 8, 'pcs', 'Generic', 0, null, null, 'Flat bit for boring holes in wood (pambutas kahoy).'],
+    [102, 'PT-010', 'Wood Spade Bit 3/4"', 2, 75, 30, 8, 'pcs', 'Generic', 0, null, null, 'Flat bit for boring holes in wood (pambutas kahoy).'],
+    [103, 'PT-011', 'Wood Spade Bit 1"', 2, 90, 25, 6, 'pcs', 'Generic', 0, null, null, 'Flat bit for boring holes in wood (pambutas kahoy).'],
+    [104, 'HT-007', 'Rubber Mallet 8 oz', 3, 180, 15, 4, 'pcs', 'Total', 0, null, null, 'For tapping tiles and joints without marking them.'],
+    [105, 'HT-008', 'Rubber Mallet 16 oz', 3, 220, 15, 4, 'pcs', 'Total', 0, null, null, 'For tapping tiles and joints without marking them.'],
+    [106, 'HT-009', 'Caulking Gun', 3, 125, 20, 5, 'pcs', 'Butterfly', 0, null, null, 'For sealant and adhesive cartridges.'],
+    [107, 'HT-010', 'Aviation Snip 10"', 3, 289, 12, 4, 'pcs', 'Butterfly', 0, null, null, 'Cuts GI sheet and thin metal.'],
+    [108, 'HT-011', 'Spirit Level 18"', 3, 220, 12, 4, 'pcs', 'LevelPro', 0, null, null, 'Aluminum level bar with 3 vials.'],
+    [109, 'HT-012', 'Grass Cutter Nylon Line 2.4mm × 15m', 3, 60, 30, 8, 'roll', 'Powerhouse', 0, null, null, 'Round trimmer line for grass cutters.'],
+    [110, 'EL-010', 'Omni LED Bulb 9W Daylight', 4, 115, 60, 15, 'pcs', 'Omni', 0, null, null, 'E27 base, about 800 lumens.'],
+    [111, 'EL-011', 'Philips Essential LED Bulb 13W', 4, 152, 40, 10, 'pcs', 'Philips', 0, null, null, 'Cool daylight, E27 base.'],
+    [112, 'EL-012', 'Ceiling Receptacle E27', 4, 39, 60, 15, 'pcs', 'Omni', 0, null, null, 'Bulb holder (lagayan ng bulb) for ceilings.'],
+    [113, 'EL-013', 'Surface-Type Switch', 4, 65, 40, 10, 'pcs', 'Omni', 0, null, null, 'Single switch for exposed wiring.'],
+    [114, 'EL-014', 'Flat Cord 16/2 (per meter)', 4, 40, 300, 60, 'm', 'Boston', 0, null, null, 'Two-wire flat cord for extensions and appliances.'],
+    [115, 'EL-015', 'Speaker Wire (per meter)', 4, 20, 300, 60, 'm', 'Generic', 0, null, null, 'Two-core speaker wire, red and black.'],
+    [116, 'PL-015', 'Angle Valve 1/2" Stainless', 5, 145, 30, 8, 'pcs', 'Generic', 0, null, null, 'Shut-off valve for sinks and toilets.'],
+    [117, 'PL-016', 'Flexible Supply Hose 12"', 5, 65, 30, 8, 'pcs', 'Generic', 0, null, null, 'Braided stainless hose from the angle valve to the faucet or toilet.'],
+    [118, 'PL-017', 'Flexible Supply Hose 18"', 5, 75, 30, 8, 'pcs', 'Generic', 0, null, null, 'Braided stainless hose from the angle valve to the faucet or toilet.'],
+    [119, 'PL-018', 'Flexible Supply Hose 20"', 5, 80, 30, 8, 'pcs', 'Generic', 0, null, null, 'Braided stainless hose from the angle valve to the faucet or toilet.'],
+    [120, 'PL-019', 'Flexible Supply Hose 22"', 5, 85, 30, 8, 'pcs', 'Generic', 0, null, null, 'Braided stainless hose from the angle valve to the faucet or toilet.'],
+    [121, 'PL-020', 'Flexible Supply Hose 26"', 5, 95, 30, 8, 'pcs', 'Generic', 0, null, null, 'Braided stainless hose from the angle valve to the faucet or toilet.'],
+    [122, 'DH-005', 'Amerilock Keyed Entry Knob AL 587 S/S', 12, 305, 10, 3, 'set', 'Amerilock', 0, null, null, 'ANSI Grade 3 keyed entry knob, stainless finish.'],
+    [123, 'DH-006', 'Amerilock Keyed Entry Knob AL 5607 SSP', 12, 305, 10, 3, 'set', 'Amerilock', 0, null, null, 'ANSI Grade 3 keyed entry knob.'],
+    [124, 'DH-007', 'Amerilock Privacy Lockset AL 588 SS', 12, 265, 10, 3, 'set', 'Amerilock', 0, null, null, 'Push-button privacy knob for bathrooms and bedrooms.'],
+    [125, 'DH-008', 'Amerilock Handle Lock AL 3800 E', 12, 650, 6, 2, 'set', 'Amerilock', 0, null, null, 'Heavy-duty handle lockset with deadlocking latch.'],
+    [126, 'DH-009', 'Topgrade Cylindrical Knob Lockset TLCK 102-AB', 12, 350, 8, 2, 'set', 'Topgrade', 0, null, null, 'Antique brass knob lockset, ANSI rated.'],
+    [127, 'DH-010', 'Yale Rim Lock', 12, 930, 5, 2, 'set', 'Yale', 0, null, null, 'Surface-mounted rim lock for doors and gates.'],
+    [128, 'DH-011', 'Topgrade Door Chain and Bolt TADCB-1', 12, 180, 10, 3, 'set', 'Topgrade', 0, null, null, 'Door chain guard with bolt.'],
+    [129, 'DH-012', 'Yale Brass Padlock 140, 30mm', 12, 240, 8, 2, 'pcs', 'Yale', 0, null, null, 'Solid brass padlock with hardened steel shackle.'],
+    [130, 'DH-013', 'Yale Brass Padlock 140, 40mm', 12, 360, 8, 2, 'pcs', 'Yale', 0, null, null, 'Solid brass padlock with hardened steel shackle.'],
+    [131, 'DH-014', 'Yale Brass Padlock 140, 50mm', 12, 550, 8, 2, 'pcs', 'Yale', 0, null, null, 'Solid brass padlock with hardened steel shackle.'],
+    [132, 'DH-015', 'Topgrade Combination Padlock', 12, 180, 10, 3, 'pcs', 'Topgrade', 0, null, null, '4-digit combination padlock, no key needed.'],
+    [133, 'DH-016', 'Amerilock Stainless Door Hinge 4" (pair)', 12, 150, 20, 5, 'pair', 'Amerilock', 0, null, null, 'Decorative stainless butt hinge.'],
+    [134, 'DH-017', 'Stanley Door Hinge 3×3" (2-pack)', 12, 250, 10, 3, 'pack', 'Stanley', 0, null, null, 'Satin brass door hinge set.'],
+    [135, 'DH-018', 'Hasp and Staple 4"', 12, 150, 15, 4, 'set', 'Topgrade', 0, null, null, 'For padlocking doors, gates and cabinets.'],
+    [136, 'DH-019', 'Cabinet Handle Stainless', 12, 25, 80, 20, 'pcs', 'Generic', 0, null, null, 'Stainless pull handle for cabinets and drawers.'],
+    [137, 'HW-TM1', 'Tekscrew Metal 1"', 1, 2, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for steel purlins and GI sheets.'],
+    [138, 'HW-TM1H', 'Tekscrew Metal 1-1/2"', 1, 3, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for steel purlins and GI sheets.'],
+    [139, 'HW-TM2', 'Tekscrew Metal 2"', 1, 3.5, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for steel purlins and GI sheets.'],
+    [140, 'HW-TM2H', 'Tekscrew Metal 2-1/2"', 1, 4, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for steel purlins and GI sheets.'],
+    [141, 'HW-TM3', 'Tekscrew Metal 3"', 1, 5, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for steel purlins and GI sheets.'],
+    [142, 'HW-TW1', 'Tekscrew Wood 1"', 1, 2, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for wood purlins and frames.'],
+    [143, 'HW-TW1H', 'Tekscrew Wood 1-1/2"', 1, 2.5, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for wood purlins and frames.'],
+    [144, 'HW-TW2', 'Tekscrew Wood 2"', 1, 3, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for wood purlins and frames.'],
+    [145, 'HW-TW2H', 'Tekscrew Wood 2-1/2"', 1, 3.5, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for wood purlins and frames.'],
+    [146, 'HW-TW3', 'Tekscrew Wood 3"', 1, 4.5, 500, 100, 'pcs', 'Generic', 0, null, null, 'Self-drilling screw with rubber washer for wood purlins and frames.'],
+    [147, 'HW-CN1', 'Common Wire Nails 1" (1kg)', 1, 48, 150, 30, 'kg', 'Generic', 0, null, null, 'Bright common wire nails for general carpentry.'],
+    [148, 'HW-CN1H', 'Common Wire Nails 1-1/2" (1kg)', 1, 48, 150, 30, 'kg', 'Generic', 0, null, null, 'Bright common wire nails for general carpentry.'],
+    [149, 'HW-CN2H', 'Common Wire Nails 2-1/2" (1kg)', 1, 48, 150, 30, 'kg', 'Generic', 0, null, null, 'Bright common wire nails for general carpentry.'],
+    [150, 'HW-CN3', 'Common Wire Nails 3" (1kg)', 1, 48, 150, 30, 'kg', 'Generic', 0, null, null, 'Bright common wire nails for general carpentry.'],
+    [151, 'HW-CN4', 'Common Wire Nails 4" (1kg)', 1, 48, 150, 30, 'kg', 'Generic', 0, null, null, 'Bright common wire nails for general carpentry.'],
+    [152, 'HW-KN1', 'Concrete Nails 1" (1kg)', 1, 75, 80, 20, 'kg', 'Generic', 0, null, null, 'Hardened concrete nails for masonry fastening.'],
+    [153, 'HW-KN1H', 'Concrete Nails 1-1/2" (1kg)', 1, 75, 80, 20, 'kg', 'Generic', 0, null, null, 'Hardened concrete nails for masonry fastening.'],
+    [154, 'HW-KN2H', 'Concrete Nails 2-1/2" (1kg)', 1, 75, 80, 20, 'kg', 'Generic', 0, null, null, 'Hardened concrete nails for masonry fastening.'],
+    [155, 'HW-KN3', 'Concrete Nails 3" (1kg)', 1, 75, 80, 20, 'kg', 'Generic', 0, null, null, 'Hardened concrete nails for masonry fastening.'],
+    [156, 'HW-KN4', 'Concrete Nails 4" (1kg)', 1, 75, 80, 20, 'kg', 'Generic', 0, null, null, 'Hardened concrete nails for masonry fastening.'],
+    [157, 'HW-FN1', 'Finishing Nails 1" (1kg)', 1, 70, 60, 15, 'kg', 'Generic', 0, null, null, 'Small-head nails for mouldings and trim.'],
+    [158, 'HW-FN1H', 'Finishing Nails 1-1/2" (1kg)', 1, 70, 60, 15, 'kg', 'Generic', 0, null, null, 'Small-head nails for mouldings and trim.'],
+    [159, 'HW-FN2', 'Finishing Nails 2" (1kg)', 1, 70, 60, 15, 'kg', 'Generic', 0, null, null, 'Small-head nails for mouldings and trim.'],
+    [160, 'HW-FN2H', 'Finishing Nails 2-1/2" (1kg)', 1, 70, 60, 15, 'kg', 'Generic', 0, null, null, 'Small-head nails for mouldings and trim.'],
+    [161, 'HW-FN3', 'Finishing Nails 3" (1kg)', 1, 70, 60, 15, 'kg', 'Generic', 0, null, null, 'Small-head nails for mouldings and trim.'],
+    [162, 'HW-UN', 'U-Nails (1kg)', 1, 75, 40, 10, 'kg', 'Generic', 0, null, null, 'Staple-shaped nails for wire and fencing.'],
+    [163, 'HW-HN', 'Hardiflex Nails (1kg)', 1, 120, 40, 10, 'kg', 'Generic', 0, null, null, 'For fiber cement boards (Hardiflex).'],
+    [164, 'HW-007', 'Blind Rivet 1/8" (300 pcs)', 1, 225, 20, 5, 'box', 'Ingco', 0, null, null, 'Aluminum pop rivets for sheet metal.'],
+    [165, 'LW-O14', 'Ordinary Plywood 1/4" 4×8', 8, 432, 30, 8, 'sheet', 'Generic', 0, null, null, 'For cabinets, partitions and furniture.'],
+    [166, 'LW-O12', 'Ordinary Plywood 1/2" 4×8', 8, 674, 30, 8, 'sheet', 'Generic', 0, null, null, 'For cabinets, partitions and furniture.'],
+    [167, 'LW-O34', 'Ordinary Plywood 3/4" 4×8', 8, 1222, 30, 8, 'sheet', 'Generic', 0, null, null, 'For cabinets, partitions and furniture.'],
+    [168, 'LW-M14', 'Marine Plywood 1/4" 4×8', 8, 506, 25, 6, 'sheet', 'WoodCraft', 0, null, null, 'Phenolic marine plywood for wet areas.'],
+    [169, 'LW-M12', 'Marine Plywood 1/2" 4×8', 8, 790, 25, 6, 'sheet', 'WoodCraft', 0, null, null, 'Phenolic marine plywood for wet areas.'],
+    [170, 'MD-001', 'Colonial Baseboard 1×4 Moulding 8ft', 8, 180, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
+    [171, 'MD-002', 'Victorian Baseboard 1×6 Moulding 8ft', 8, 260, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
+    [172, 'MD-003', 'Colonial Cornice 1×6 Moulding 8ft', 8, 280, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
+    [173, 'MD-004', 'Victorian Cornice Moulding 8ft', 8, 240, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
+    [174, 'MD-005', 'P. Cornice Moulding 8ft', 8, 220, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
+    [175, 'MD-006', 'Architrave 1×3 Moulding 8ft', 8, 150, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
+    [176, 'MD-007', 'Door Casing 1×3 Moulding 8ft', 8, 150, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
+    [177, 'MD-008', 'Door Casing 1×2 Moulding 8ft', 8, 110, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
+    [178, 'MD-009', 'Colonial Skirting Moulding 8ft', 8, 140, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
+    [179, 'MD-010', 'Door Jamb 2×4 Moulding 8ft', 8, 320, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
+    [180, 'MD-011', 'Door Jamb 2×6 Moulding 8ft', 8, 450, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
+    [181, 'MD-012', 'Quarter Round Moulding 8ft', 8, 60, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
+    [182, 'MD-013', 'Tongue and Groove Board Moulding 8ft', 8, 160, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.'],
+    [183, 'MD-014', 'V-Cut Board Moulding 8ft', 8, 160, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.']
   ];
+  /* The buying price is staff-only, so this public file doesn't carry the store's real costs: the offline
+     demo uses 70% of the price. Online, signed-in staff get the real cost from the database. */
   const SEED_PRODUCTS = P.map(r => ({
-    id: r[0], sku: r[1], name: r[2], catId: r[3], homeCatId: r[3], price: r[4], cost: r[5], stock: r[6], threshold: r[7],
-    unit: r[8], brand: r[9], rating: r[10], badge: r[11], orig: r[12], desc: r[13],
+    id: r[0], sku: r[1], name: r[2], catId: r[3], homeCatId: r[3], price: r[4], cost: Math.round(r[4] * 70) / 100, stock: r[5], threshold: r[6],
+    unit: r[7], brand: r[8], rating: r[9], badge: r[10], orig: r[11], desc: r[12],
     location: 'Aisle ' + (((r[3] - 1) % 8) + 1) + '-' + 'ABCD'[r[0] % 4], img: ''
   }));
 
-  // Demo accounts (prototype test values, change before deployment)
+  // Demo accounts for the offline demo only (the site opened without a database). Their practice passwords, 'offline-'
+  // and the username, never open the live site; the live accounts' passwords are kept out of this repository
   const SEED_USERS = [
-    { id: 1, first: 'John Allain', last: 'Valenton', email: 'customer@vreymar.com', username: 'customer', password: 'Customer@123', contact: '09171234567', address: '123 Rizal St., Bagumbong', city: 'Caloocan City', province: 'Metro Manila', role: 'CUSTOMER', status: 'ACTIVE', createdAt: daysAgo(70) },
-    { id: 2, first: 'Vince', last: 'Zuñiga', email: 'admin@vreymar.com', username: 'admin', password: 'Admin@123', contact: '09170000001', role: 'ADMIN', status: 'ACTIVE', createdAt: daysAgo(90) },
-    { id: 3, first: 'Mhenald Joseph', last: 'Para-on', email: 'cashier@vreymar.com', username: 'cashier', password: 'Cashier@123', contact: '09170000002', role: 'CASHIER', status: 'ACTIVE', createdAt: daysAgo(90) },
-    { id: 4, first: 'Hilario', last: 'Gonzales', email: 'inventory@vreymar.com', username: 'inventory', password: 'Inventory@123', contact: '09170000003', role: 'INVENTORY_STAFF', status: 'ACTIVE', createdAt: daysAgo(90) }
+    { id: 1, first: 'John Allain', last: 'Valenton', email: 'customer@vreymar.com', username: 'customer', password: 'offline-customer', contact: '09171234567', address: '123 Rizal St., Bagumbong', city: 'Caloocan City', province: 'Metro Manila', role: 'CUSTOMER', status: 'ACTIVE', createdAt: daysAgo(70) },
+    { id: 2, first: 'Vince', last: 'Zuñiga', email: 'admin@vreymar.com', username: 'admin', password: 'offline-admin', contact: '09170000001', role: 'ADMIN', status: 'ACTIVE', createdAt: daysAgo(90) },
+    { id: 3, first: 'Mhenald Joseph', last: 'Para-on', email: 'cashier@vreymar.com', username: 'cashier', password: 'offline-cashier', contact: '09170000002', role: 'CASHIER', status: 'ACTIVE', createdAt: daysAgo(90) },
+    { id: 4, first: 'Hilario', last: 'Gonzales', email: 'inventory@vreymar.com', username: 'inventory', password: 'offline-inventory', contact: '09170000003', role: 'INVENTORY_STAFF', status: 'ACTIVE', createdAt: daysAgo(90) }
   ];
 
   function seedOrders(products) {

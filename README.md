@@ -10,14 +10,24 @@ powershell -ExecutionPolicy Bypass -File serve.ps1
 
 Then open http://localhost:8080. The site starts at the sign-in page: customers go to the store (`home.html`), staff go to the staff portal. "Browse the store as a guest" skips sign-in until checkout.
 
-## Demo accounts (prototype only, change these before deployment)
+## Demo accounts
 
-| Role | Name | Username | Password | Can open |
-|---|---|---|---|---|
-| Customer | John Allain Valenton | `customer` | `Customer@123` | Store, cart, checkout, My Account |
-| Admin | Vince Zuñiga | `admin` | `Admin@123` | Every staff module |
-| Cashier | Mhenald Joseph Para-on | `cashier` | `Cashier@123` | Dashboard, POS, Reports |
-| Inventory Staff | Hilario Gonzales | `inventory` | `Inventory@123` | Dashboard, Inventory, Orders & Deliveries, Reports |
+| Role | Name | Username | Can open |
+|---|---|---|---|
+| Customer | John Allain Valenton | `customer` | Store, cart, checkout, My Account |
+| Admin | Vince Zuñiga | `admin` | Every staff module |
+| Cashier | Mhenald Joseph Para-on | `cashier` | Dashboard, POS, Reports |
+| Inventory Staff | Hilario Gonzales | `inventory` | Dashboard, Inventory, Orders & Deliveries, Reports |
+
+No password is written in this repository, because Netlify and GitHub show its files to anyone. The team shares the live site's passwords in person.
+
+- **A new database:** `supabase/seed.sql` gives these accounts random passwords. Set each one afterwards in the Supabase SQL editor, typing the password there and never saving it in a file:
+
+  ```sql
+  update users set password_hash = extensions.crypt('your new password', extensions.gen_salt('bf')) where username = 'admin';
+  ```
+
+- **The offline demo** (the site opened without a database connection) has practice passwords of its own: `offline-` and the username, for example `offline-admin`. They work only in the offline demo, never on the live site.
 
 ## Pages
 

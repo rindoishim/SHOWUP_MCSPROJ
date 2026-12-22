@@ -201,12 +201,13 @@ insert into products (id, sku, name, cat_id, home_cat_id, price, cost, stock, th
   (182, 'MD-013', 'Tongue and Groove Board Moulding 8ft', 8, 8, 160, 104, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.', 'Aisle 8-C', ''),
   (183, 'MD-014', 'V-Cut Board Moulding 8ft', 8, 8, 160, 104, 20, 5, 'pcs', 'Local mill', 0, null, null, 'Wood moulding, 8 ft piece. 10 ft pieces available on request.', 'Aisle 8-D', '');
 
--- Demo accounts: passwords are hashed with bcrypt by the database (crypt + gen_salt). Change them before going live.
+-- Demo accounts get random passwords, so no password is written in this file. Set each one afterwards in the
+-- Supabase SQL editor (README: Demo accounts); never save a password in a file.
 insert into users (id, first_name, last_name, email, username, password_hash, contact, address, city, province, role, status, created_at) values
-  (1, 'John Allain', 'Valenton', 'customer@vreymar.com', 'customer', extensions.crypt('Customer@123', extensions.gen_salt('bf')), '09171234567', '123 Rizal St., Bagumbong', 'Caloocan City', 'Metro Manila', 'CUSTOMER', 'ACTIVE', '2026-10-05T02:00:00.000Z'),
-  (2, 'Vince', 'Zuñiga', 'admin@vreymar.com', 'admin', extensions.crypt('Admin@123', extensions.gen_salt('bf')), '09170000001', '', '', '', 'ADMIN', 'ACTIVE', '2026-09-15T02:00:00.000Z'),
-  (3, 'Mhenald Joseph', 'Para-on', 'cashier@vreymar.com', 'cashier', extensions.crypt('Cashier@123', extensions.gen_salt('bf')), '09170000002', '', '', '', 'CASHIER', 'ACTIVE', '2026-09-15T02:00:00.000Z'),
-  (4, 'Hilario', 'Gonzales', 'inventory@vreymar.com', 'inventory', extensions.crypt('Inventory@123', extensions.gen_salt('bf')), '09170000003', '', '', '', 'INVENTORY_STAFF', 'ACTIVE', '2026-09-15T02:00:00.000Z');
+  (1, 'John Allain', 'Valenton', 'customer@vreymar.com', 'customer', extensions.crypt(gen_random_uuid()::text, extensions.gen_salt('bf')), '09171234567', '123 Rizal St., Bagumbong', 'Caloocan City', 'Metro Manila', 'CUSTOMER', 'ACTIVE', '2026-10-05T02:00:00.000Z'),
+  (2, 'Vince', 'Zuñiga', 'admin@vreymar.com', 'admin', extensions.crypt(gen_random_uuid()::text, extensions.gen_salt('bf')), '09170000001', '', '', '', 'ADMIN', 'ACTIVE', '2026-09-15T02:00:00.000Z'),
+  (3, 'Mhenald Joseph', 'Para-on', 'cashier@vreymar.com', 'cashier', extensions.crypt(gen_random_uuid()::text, extensions.gen_salt('bf')), '09170000002', '', '', '', 'CASHIER', 'ACTIVE', '2026-09-15T02:00:00.000Z'),
+  (4, 'Hilario', 'Gonzales', 'inventory@vreymar.com', 'inventory', extensions.crypt(gen_random_uuid()::text, extensions.gen_salt('bf')), '09170000003', '', '', '', 'INVENTORY_STAFF', 'ACTIVE', '2026-09-15T02:00:00.000Z');
 
 select setval(pg_get_serial_sequence('users', 'id'), (select max(id) from users));
 

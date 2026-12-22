@@ -45,7 +45,7 @@ create table products (
   cat_id       integer references categories(id) on update cascade,
   home_cat_id  integer,
   price        numeric(12,2) not null check (price >= 0),
-  cost         numeric(12,2) not null default 0,
+  cost         numeric(12,2) not null default 0,   -- the store's buying price: staff only (security.sql)
   stock        integer not null default 0 check (stock >= 0),
   threshold    integer not null default 0,
   unit         text not null default 'pcs',
@@ -56,6 +56,7 @@ create table products (
   description  text default '',
   location     text default '',
   img          text default '',
+  specs        jsonb not null default '{}',        -- measurements for Estimate AI (rules: update-products.sql)
   extra        jsonb not null default '{}'
 );
 create index products_cat_idx on products(cat_id);
