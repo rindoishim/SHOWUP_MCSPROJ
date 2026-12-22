@@ -64,8 +64,11 @@
 .is-small .big-only{display:none!important}
 @media (max-width:560px){ .dims{grid-template-columns:repeat(2,minmax(0,1fr))} .mode{grid-template-columns:1fr} }
 .sqm span{padding:0 14px;height:40px;display:flex;align-items:center;border-radius:var(--r-sm);background:var(--paper);font-size:14px;font-weight:500;color:var(--muted)}
-.budget{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.bud{border:1px solid var(--line);border-radius:var(--r-lg);padding:16px 16px 18px;cursor:pointer;background:var(--sunken);text-align:left;font-family:inherit;transition:border-color .15s,background-color .15s,box-shadow .15s}
+/* one to three levels, sharing the row equally */
+.budget{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+/* a project with a single level has no choice to make: its price alone, set like the size above it */
+.bud-one{font-size:26px;font-weight:600;letter-spacing:-.04em;line-height:1.2;color:var(--ink);font-variant-numeric:tabular-nums}
+.bud{display:flex;flex-direction:column;justify-content:flex-start;border:1px solid var(--line);border-radius:var(--r-lg);padding:16px 16px 18px;cursor:pointer;background:var(--sunken);text-align:left;font-family:inherit;transition:border-color .15s,background-color .15s,box-shadow .15s}
 .bud:hover{border-color:var(--line-2)}
 .bud.on{background:var(--paper);border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
 .bud .dot{display:block;width:8px;height:8px;border-radius:50%;background:var(--hover-2);margin-bottom:12px;transition:background-color .2s}
@@ -224,7 +227,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
   #step-2 .grid-2{grid-template-columns:1fr}
 }
 @media (max-width:560px){
-  .budget{grid-template-columns:1fr}
+  .budget{grid-auto-flow:row;grid-auto-columns:auto}
   .row{grid-template-columns:48px minmax(0,1fr);row-gap:8px}
   .row-ic{width:48px;height:48px}
   .row .qty-ctrl{grid-column:2;justify-self:start}
@@ -301,14 +304,16 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
       <div class="sqm"><input id="sqm" type="number" value="3" min="0.5" step="0.5"/><span>sqm</span></div>
       <div class="hint" id="area-hint" style="margin-top:8px">Example: a 2m × 1.5m restroom = 3 sqm</div>
     </div>
-    <div class="fg">
-      <span class="fl">Budget range</span>
+    <!-- which levels show, and what each says, comes from the project itself: see priceBudgets() -->
+    <div class="fg bud-fg">
+      <span class="fl" id="bud-l">Budget range</span>
       <div class="fsub" id="bud-sub">Describe your project above to see a rough price for each.</div>
-      <div class="budget" id="budget">
-        <button class="bud" data-b="eco"><span class="dot"></span><div class="nm">Economy</div><div class="pr"></div><div class="ds">Local brands, functional finish</div></button>
-        <button class="bud on" data-b="mid"><span class="dot"></span><div class="nm">Mid-range</div><div class="pr"></div><div class="ds">Quality brands, clean finish</div></button>
-        <button class="bud" data-b="pre"><span class="dot"></span><div class="nm">Premium</div><div class="pr"></div><div class="ds">Top fixtures, porcelain & LED</div></button>
+      <div class="budget" id="budget" role="group" aria-labelledby="bud-l" aria-describedby="bud-sub">
+        <button type="button" class="bud" data-b="eco" aria-pressed="false"><span class="dot"></span><div class="nm">Economy</div><div class="pr"></div><div class="ds">The cheaper option of each item</div></button>
+        <button type="button" class="bud on" data-b="mid" aria-pressed="true"><span class="dot"></span><div class="nm">Mid-range</div><div class="pr"></div><div class="ds">Our usual choice</div></button>
+        <button type="button" class="bud" data-b="pre" aria-pressed="false"><span class="dot"></span><div class="nm">Premium</div><div class="pr"></div><div class="ds">The better option of each item</div></button>
       </div>
+      <div class="bud-one" id="bud-one" hidden></div>
     </div>
     <button class="btn btn-accent btn-block" id="to-step-2" style="min-height:58px;font-size:18px">Continue to plan and site details</button>
   </div>
@@ -370,8 +375,8 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
     <details class="fg prefs">
       <summary class="fl"><span id="prefs-t">Material preferences</span> <span class="opt">optional</span></summary>
       <div class="grid-2" style="margin-top:12px">
-        <div class="field big-only"><label class="label" for="sp-tile">Floor tile</label><select class="select" id="sp-tile"><option value="">Follow my budget</option><option>Standard ceramic (Economy)</option><option>Porcelain (Mid-range / Premium)</option></select></div>
-        <div class="field big-only"><label class="label" for="sp-fix">Plumbing fixtures</label><select class="select" id="sp-fix"><option value="">Follow my budget</option><option>Economy (local brands)</option><option>Premium (American Standard)</option></select></div>
+        <div class="field big-only"><label class="label" for="sp-tile">Floor tile</label><select class="select" id="sp-tile"><option value="">No preference</option><option>Ceramic 30×30, anti-slip</option><option>Porcelain 60×60</option></select></div>
+        <div class="field big-only"><label class="label" for="sp-fix">Plumbing fixtures</label><select class="select" id="sp-fix"><option value="">No preference</option><option>Economy toilet</option><option value="Premium dual-flush toilet">Dual-flush toilet</option></select></div>
         <div class="field full"><label class="label" for="sp-notes">Notes for our staff</label><textarea class="textarea" id="sp-notes" placeholder="Special requirements, design preferences, constraints…"></textarea></div>
       </div>
     </details>
@@ -483,7 +488,7 @@ VH.ready.then(function(){
   function s2Sub(){
     let size = $('sqm').value+' sqm';
     if(mode==='small'){ const d = dims(), pd = Estimator.dimsFromPrompt($('prompt').value); ['l','w','h'].forEach(k=>{ if(!(+$('d-'+k).value > 0) && pd[k] > 0) d[k] = pd[k]; }); if(pd.pieces > 1 && d.pieces===1) d.pieces = pd.pieces; size = sizeText(d); }
-    $('s2-sub').textContent = 'For: “'+$('prompt').value.trim()+'” · '+size+' · '+BUD[budget]+'.'+(mode==='small' ? '' : ' Everything here is required unless marked optional.');
+    $('s2-sub').textContent = 'For: “'+$('prompt').value.trim()+'” · '+size+(oneLevel ? '' : ' · '+BUD[budget])+'.'+(mode==='small' ? '' : ' Everything here is required unless marked optional.');
   }
   try{ spec = JSON.parse(sessionStorage.getItem('vh_spec')||'null'); }catch(e){}
 
@@ -510,9 +515,15 @@ VH.ready.then(function(){
   $('suggest-s').addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b) return; $('prompt').value=b.dataset.q; const d=b.dataset.d.split(','); $('d-l').value=d[0]; $('d-w').value=d[1]; $('d-h').value=d[2]; updateDetected(); });
   $('suggest').addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b) return; $('prompt').value=b.dataset.q; $('sqm').value=b.dataset.a; sqmFrom='suggestion'; updateDetected(); });
   $('sqm').addEventListener('input', ()=>{ sqmFrom = 'typed'; });
-  $('budget').addEventListener('click', e=>{ const b=e.target.closest('.bud'); if(!b) return; budget=b.dataset.b; document.querySelectorAll('.bud').forEach(x=>x.classList.toggle('on',x===b)); });
-  /* each budget shows a rough total for the project and size above, from the standard formulas: the lower figure is
-     materials and labor, the higher one adds the 10% allowance. Estimate AI's list may differ, so it is only a guide */
+  /* wanted: the level the customer pressed. budget: the one in use, Mid-range when this project doesn't have the wanted one.
+     oneLevel: this project's list is the same at every budget, so there is nothing to choose */
+  let wanted = 'mid', oneLevel = false;
+  function useBudget(b){ budget = b; document.querySelectorAll('.bud').forEach(x=>{ const on = x.dataset.b===b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); }
+  $('budget').addEventListener('click', e=>{ const b=e.target.closest('.bud'); if(b) useBudget(wanted = b.dataset.b); });
+  /* the levels this project really has (Estimator.budgets), each with a rough total for the project and size above, from the
+     standard formulas: the lower figure is materials and labor, the higher one adds the 10% allowance. Estimate AI's list may
+     differ, so it is only a guide. A custom job keeps all three levels: Estimate AI picks cheaper or better items for it */
+  const ANY_JOB = {eco:'The cheaper option of each item', mid:'Our usual choice', pre:'The better option of each item'};
   // short enough for the budget buttons: ₱8,400 · ₱136k · ₱1.25M
   const roundPeso = n => n >= 1e6 ? '₱' + (n / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M' : n >= 1e4 ? '₱' + Math.round(n / 1000) + 'k' : '₱' + (Math.round(n / 100) * 100).toLocaleString('en-PH');
   let priceTimer = 0;
@@ -520,17 +531,24 @@ VH.ready.then(function(){
     const p = $('prompt').value.trim(), on = p.length >= 8;
     let sp = {};
     if(mode==='small'){ const d = dims(), pd = Estimator.dimsFromPrompt(p); ['l','w','h'].forEach(k=>{ if(!(+$('d-'+k).value > 0) && pd[k] > 0) d[k] = pd[k]; }); if(pd.pieces > 1 && d.pieces===1) d.pieces = pd.pieces; sp = { small:true, dims:d }; }
-    const seen = new Set(), custom = on && mode!=='small' && !Estimator.detectType(p, {}, true);
+    const custom = on && mode!=='small' && !Estimator.detectType(p, {}, true), sized = mode==='small' || parseFloat($('sqm').value) > 0;
+    let levels = Object.keys(ANY_JOB).map(b=>({ budget:b, what:ANY_JOB[b] }));
+    if(on && !custom && sized){ try{ levels = Estimator.budgets({ prompt:p, sqm:$('sqm').value, spec:sp }); }catch(e){ console.error(e); } }
+    const range = l => l.est && l.est.grand > 0 ? roundPeso(l.est.materials + l.est.labor) + ' – ' + roundPeso(l.est.grand) : '';
+    oneLevel = levels.length === 1;
+    useBudget(levels.some(l=>l.budget===wanted) ? wanted : 'mid');
     document.querySelectorAll('.bud').forEach(b=>{
-      const el = b.querySelector('.pr'); let txt = '';
-      if(on && !custom){ try{ const r = Estimator.generate({ prompt:p, sqm:$('sqm').value, budget:b.dataset.b, spec:sp }); if(r.grand > 0) txt = roundPeso(r.materials + r.labor) + ' – ' + roundPeso(r.grand); }catch(e){} }
-      el.textContent = txt; if(txt) seen.add(txt);
+      const l = levels.find(x=>x.budget===b.dataset.b); b.hidden = !l; if(!l) return;
+      b.querySelector('.pr').textContent = range(l); b.querySelector('.ds').textContent = l.what || ANY_JOB[l.budget];
     });
-    /* some projects use the same materials at every budget (one paint line, for example): say so rather than leave it a puzzle */
+    $('budget').hidden = oneLevel; $('bud-one').hidden = !oneLevel; $('bud-one').textContent = oneLevel ? range(levels[0]) : '';
+    $('bud-l').textContent = oneLevel ? 'Rough price' : 'Budget range';
+    const covers = mode==='small' ? 'materials only' : 'labor included', more = ' The higher figure adds a 10% allowance, and your final list may differ.';
     $('bud-sub').textContent = !on ? 'Describe your project above to see a rough price for each.'
       : custom ? 'No rough price for a custom job. Estimate AI prices it when it makes your list.'
-      : seen.size === 1 ? 'Rough total for this size, labor included. This kind of project uses the same materials at every budget.'
-      : 'Rough totals for this size, labor included. The higher figure adds a 10% allowance, and your final list may differ.';
+      : !sized ? 'Enter the size above to see a rough price for each.'
+      : oneLevel ? 'Rough total for this size, '+covers+'. This project has one price level.'+more
+      : 'Rough totals for this size, '+covers+'.'+more;
   }
   const schedulePrices = () => { clearTimeout(priceTimer); priceTimer = setTimeout(priceBudgets, 150); };
   ['prompt','sqm','d-l','d-w','d-h','d-n'].forEach(id=>{ const el=$(id); if(el) el.addEventListener('input', schedulePrices); });
@@ -544,18 +562,20 @@ VH.ready.then(function(){
   }
   /* "What should the list cover?" shows the parts this project's list has: from the description, with the room and
      construction type outranking it, as when the list is made */
-  let keysFor = null;
+  let keysFor = null, keysBudget = null;
   function areaKeys(reset){
     const k = Estimator.detectType($('prompt').value, {roomType:$('sp-room').value, constructionType:$('sp-ctype').value});
     const other = !!keysFor && keysFor!==k; // the ticks were for another kind of project
     /* a roof or a floor list is the same whatever is ticked here, so don't make people pick an unrelated item */
     scopeFree = !Estimator.SCOPE_KEYS[k].length; $('sp-inc').closest('.fg').hidden = scopeFree;
-    if(reset || other || (!document.querySelector('#sp-inc input:checked') && !scopeTouched && !scopeFromList)){
-      const keep = !reset && !other && spec && !spec.small && spec.includes;
-      document.querySelectorAll('#sp-inc input').forEach(c=>c.checked = (keep || Estimator.INCLUDE_DEFAULTS[k]).includes(c.value));
-      scopeTouched = !!(keep && spec.scopeTouched); scopeFromList = false;
-    }
-    showKeys('#sp-inc', k); keysFor = k;
+    /* until the customer changes a tick, the ticks follow the description and the budget, like the rough price on step 1.
+       After a list, they show what it covers, and only the exhaust fan (which Economy goes without) follows a new budget */
+    const usual = Estimator.defaultScope(k, budget, $('prompt').value);
+    if(reset || other || (!scopeTouched && !scopeFromList)){
+      document.querySelectorAll('#sp-inc input').forEach(c=>c.checked = usual.includes(c.value));
+      scopeTouched = scopeFromList = false;
+    } else if(!scopeTouched && keysBudget!==budget) document.querySelector('#sp-inc input[value=exhaust]').checked = usual.includes('exhaust');
+    showKeys('#sp-inc', k); keysFor = k; keysBudget = budget;
   }
   ['sp-room','sp-ctype'].forEach(id=>$(id).addEventListener('change', ()=>{ areaKeys(false); checkStep2(); }));
   function goStep(n){
@@ -584,6 +604,7 @@ VH.ready.then(function(){
     return err;
   }
   $('to-step-2').onclick = ()=>{
+    clearTimeout(priceTimer); priceBudgets(); // the prices follow typing with a short delay; step 2 needs the level that goes with the final words
     const err = step1Errors();
     showStep1Errs(err);
     if(err.length){ $(err[0][0]).focus(); return; }
@@ -656,7 +677,7 @@ VH.ready.then(function(){
   function checkStep2(){
     const m = missingList();
     $('generate').setAttribute('aria-disabled', m.length>0);
-    $('missing').innerHTML = m.length ? `<b>Still needed before we can count your materials</b>${m.map(x=>esc(x[1])).join(' · ')}` : '';
+    $('missing').innerHTML = m.length ? `<b>Still needed before we make your list</b>${m.map(x=>esc(x[1])).join(' · ')}` : '';
     if(triedGenerate){ ['up',...REQ.map(r=>r[0]),'sp-inc','sp-inc-s'].forEach(id=>$(id).classList.toggle('err', m.some(x=>x[0]===id))); }
     return m;
   }
@@ -816,9 +837,10 @@ VH.ready.then(function(){
       sub.textContent = 'Calculating materials and current prices for your project.';
       /* without Estimate AI, the sizes and number of pieces a small project's description gives still count */
       const sizes = applySizes(plan || (mode==='small' ? { dims: Estimator.dimsFromPrompt(prompt) } : null), sqm);
+      /* the plan or sketch is never sent or read, so say that instead of implying it was used */
       const steps = mode==='small'
-        ? [spec.hasBlueprint ? 'Keeping “'+spec.blueprintName+'” with your estimate for our staff' : 'Working from your measurements', 'Working out materials for '+sizeText(spec.dims), 'Matching items to Vreymar shelf prices', 'Compiling your materials list']
-        : ['Keeping your plan “'+spec.blueprintName+'” for our staff to check', 'Applying site details: '+spec.floorLevel.toLowerCase()+', '+spec.siteAccess.toLowerCase(), 'Calculating quantities for '+num(sizes.sqm)+' sqm', 'Matching items to Vreymar shelf prices', 'Compiling your materials list'];
+        ? [spec.hasBlueprint ? 'Your sketch stays on this device; we count from your sizes' : 'Working from your measurements', 'Working out materials for '+sizeText(spec.dims), 'Matching items to Vreymar shelf prices', 'Compiling your materials list']
+        : ['Your plan stays on this device; we count from your size', 'Applying site details: '+spec.floorLevel.toLowerCase()+', '+spec.siteAccess.toLowerCase(), 'Calculating quantities for '+num(sizes.sqm)+' sqm', 'Matching items to Vreymar shelf prices', 'Compiling your materials list'];
       for(let i=0;i<steps.length;i++){
         await wait(360); if(my!==ticket) return;
         add(steps[i]); $('ld-fill').style.width = (12 + (i+1)/steps.length*88)+'%';
@@ -832,6 +854,9 @@ VH.ready.then(function(){
       }
       result.aiNotice = plan ? '' : empty ? 'Estimate AI couldn’t make a list for this description, so this list comes from our standard formulas.' : aiNotice(answer.error);
       result.sizeNotes = sizes.notes;
+      /* the level is named on the list and in the order note only when this kind of project has more than one, whatever is ticked on step 2 */
+      const choice = !result.small && (result.type==='custom' || Estimator.budgets({ prompt, sqm: sizes.sqm, spec: Object.assign({}, spec, { includes:null }), type: result.type }).length > 1);
+      result.level = choice ? BUD[budget] : '';
       try{ sessionStorage.setItem('vh_last_estimate', JSON.stringify({prompt, sqm:result.sqm, small:result.small, dims:result.dims, budget, blueprint:spec.blueprintName, title:result.title})); }catch(e){}
       showResults();
     });
@@ -864,7 +889,7 @@ VH.ready.then(function(){
     const title = titleOf(result);
     $('r-title').textContent = spec&&spec.projectName ? spec.projectName+', '+(/^[A-Z]{2}/.test(title) ? title : title.charAt(0).toLowerCase()+title.slice(1)) : title;
     $('crumb-t').textContent = result.small ? 'Change sketch or options' : 'Change plan or site details';
-    $('r-area').textContent = result.small ? sizeText(result.dims) : result.sqm+' sqm'; $('r-budget').textContent = BUD[result.budget];
+    $('r-area').textContent = result.small ? sizeText(result.dims) : result.sqm+' sqm'; $('r-budget').textContent = result.level;
     $('r-plan').textContent = spec.hasBlueprint ? 'Plan: '+spec.blueprintName : 'No sketch attached'; $('r-site').textContent = result.small ? 'Small project' : spec.floorLevel+' · '+spec.city;
     $('r-prompt').textContent = lastPrompt ? '“'+lastPrompt+'”' : '';
     /* the estimator's own notes (the plan stays on this device; it says so), then the customer's notes, which go with the order (see estNote) */
@@ -877,7 +902,7 @@ VH.ready.then(function(){
   /* what staff should know about this estimate; the cart puts it in the order notes at checkout (you can edit it there) */
   function estNote(){
     const size = result.small ? sizeText(result.dims) : result.sqm+' sqm';
-    return 'From Estimate AI: '+titleOf(result)+' ('+size+', '+BUD[result.budget]+')'+(spec.hasBlueprint?'. Plan: '+spec.blueprintName:'')+(spec.notes?'. Notes: '+spec.notes:'');
+    return 'From Estimate AI: '+titleOf(result)+' ('+[size, result.level].filter(Boolean).join(', ')+')'+(spec.hasBlueprint?'. Plan: '+spec.blueprintName+' (not attached)':'')+(spec.notes?'. Notes: '+spec.notes:'');
   }
   const keepNote = () => { try{ sessionStorage.setItem('vh_est_note', estNote()); }catch(e){} };
 

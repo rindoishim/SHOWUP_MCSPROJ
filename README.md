@@ -8,7 +8,7 @@ A web-based Point-of-Sale, Inventory Management and Online Ordering system with 
 powershell -ExecutionPolicy Bypass -File serve.ps1
 ```
 
-Then open http://localhost:8080. The site starts at the sign-in page: customers go to the store (`home.html`), staff go to the staff portal. "Browse the store as a guest" skips sign-in until checkout.
+Then open http://localhost:8080. The site opens on the store (`home.html`), where anyone can browse and estimate without an account. **Sign in** is in the menu bar: customers go back to the store, staff go to the staff portal. Staff can also open `admin/` directly.
 
 ## Demo accounts
 
@@ -32,7 +32,7 @@ No password is written in this repository, because Netlify and GitHub show its f
 ## Pages
 
 **Storefront**
-- `index.html`: entry point, redirects to sign-in
+- `index.html`: entry point, opens the store (`home.html`)
 - `404.html`: the page Netlify shows for an address that doesn't exist, with links back to the products and the home page
 - `login.html`: sign in, create account, guest browsing, and Google and Facebook sign-in (their app IDs are in `assets/js/auth-config.js`)
 - `home.html`: home page with the live estimate slip

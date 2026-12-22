@@ -52,6 +52,14 @@
     painting: ['paint'],
     table: ['finish', 'fasteners'], shelf: ['finish', 'fasteners'], bench: ['finish', 'fasteners'], cabinet: ['finish', 'fasteners', 'hardware'], woodwork: ['finish', 'fasteners']
   };
+  /* the parts a list starts with: the usual ones for its template, where the description decides on the exhaust fan ("with exhaust
+     fan", "no exhaust fan") and, when it doesn't say, the budget does: Economy goes without until the customer ticks it.
+     Step 2's ticks come from here too, so the rough price on step 1 and the final list cover the same things */
+  const NO_FAN = /\b(?:no|without|w\/o|walang|wala nang|except|no need for|(?:don['’]?t|do not) (?:need|want|include))\s+(?:an?\s+|the\s+|any\s+)?exhaust\b|\bexhaust(?:\s+fans?)?\s+(?:is\s+)?not\b/;
+  function defaultScope(type, tier, prompt) {
+    const p = (prompt || '').toLowerCase(), fan = /\bexhaust\b/.test(p) ? !NO_FAN.test(p) : tier !== 'eco';
+    return (INCLUDE_DEFAULTS[type] || []).filter(k => fan || k !== 'exhaust');
+  }
   /* the scope keys each template's list responds to; the page shows only these */
   const SMALL_KEYS = ['finish', 'fasteners', 'tools', 'safety'];
   const SCOPE_KEYS = {
@@ -457,7 +465,7 @@
     let inc = opts.includes;
     const own = Array.isArray(spec.includes) && !!(spec.small || spec.scopeTouched); // the customer's own ticks (a small project's are always theirs)
     if (!inc) {
-      inc = custom ? [] : INCLUDE_DEFAULTS[type].slice();
+      inc = custom ? [] : defaultScope(type, tier, p);
       /* the ticks on step 2, even none, when the customer chose them or the page set them from the last list */
       if (Array.isArray(spec.includes) && (spec.includes.length || own || spec.scopeFromList)) inc = spec.includes.slice();
       if (ai && Array.isArray(ai.includes)) {
@@ -465,7 +473,7 @@
            it replaces ticks the page set, except on a bedroom with its bathroom, which it read as one room */
         if (own || type === 'ensuite') inc = inc.concat(ai.includes.filter(k => !inc.includes(k) && (!spec.small || (ASKS[k] && ASKS[k].test(p)))));
         else inc = ai.includes.slice();
-      } else if (tier === 'eco' && !spec.includes) inc = inc.filter(k => k !== 'exhaust');
+      }
       if (!custom) inc = inc.filter(k => SCOPE_KEYS[type].includes(k));
     }
     /* the choices this template makes (floor tile, roofing sheet, toilet), and whether the room's walls are already there */
@@ -539,7 +547,7 @@
     }).filter(c => c.items.length);
 
     const upper = !T.small && /2nd|3rd|4th/.test(spec.floorLevel || '');
-    if (T.small) { notes.push('Small project: labor is not included. If you want a carpenter, ask our staff for a quote.'); notes.push('We can cut plywood to your sizes at the counter. Bring or attach your cut list.'); }
+    if (T.small) { notes.push('Small project: labor is not included. If you want a carpenter, ask our staff for a quote.'); notes.push('We can cut plywood to your sizes at the counter. Bring your cut list.'); }
     else if (upper) notes.push('Labor is 25% higher above the ground floor: the materials are carried up by hand.');
     if (/narrow|limited/i.test(spec.siteAccess || '')) notes.push('Limited site access. Let us know so we can send a smaller truck.');
     if (/soft|filled/i.test(spec.soilCondition || '') && (type === 'fence' || type === 'bedroom' || type === 'ensuite')) notes.push('Soft or filled soil may need deeper footings; consult an engineer.');
@@ -555,6 +563,33 @@
       categories, materials, lineCount, laborPct: materials ? labor / materials : 0, labor, laborParts: L.parts, laborUpper: upper, contingency, grand: Math.round(materials) + labor + contingency, notes,
       ai: ai ? { summary: ai.summary || '', assumptions: ai.assumptions || [], tips: ai.tips || [], model: opts.aiModel || '' } : null
     };
+  }
+
+  /* what a budget level changes, in the customer's words: [one, several] */
+  const LEVEL_WORDS = { 'PL-007': ['economy toilet'], 'PL-008': ['dual-flush toilet'], 'TL-001': ['ceramic floor tiles'], 'TL-003': ['porcelain floor tiles'],
+    'EL-006': ['LED bulb', 'LED bulbs'], 'EL-007': ['LED downlight', 'LED downlights'], 'EL-009': ['exhaust fan'],
+    'RF-001': ['GI corrugated sheets'], 'RF-002': ['long-span pre-painted sheets'] };
+  /**
+   * The budget levels worth offering for a project, cheapest first: [{ budget, est, what }]. Takes generate()'s options.
+   * Mid-range is always one of them. Economy and Premium are there only when they change the list and move its price the right way:
+   * the shelf has one grade of many items (one wall paint, one shower set), so some projects have a single level. When the store adds
+   * a better or cheaper item, or corrects a price, the level comes back on its own. Each level is also tried at 100 sqm, so that
+   * rounding up to whole tiles on a tiny floor can't make a level come and go as the size changes.
+   */
+  function budgets(opts) {
+    const at = (budget, sqm) => generate(Object.assign({}, opts, { budget }, sqm ? { sqm } : null));
+    const mid = at('mid'), sizes = mid.small ? [0] : [0, 100], usual = sizes.map(s => s ? at('mid', s) : mid);
+    const moves = (budget, way) => sizes.every((s, n) => way * (at(budget, s).grand - usual[n].grand) > 0);
+    const out = [moves('eco', -1) && 'eco', 'mid', moves('pre', 1) && 'pre'].filter(Boolean).map(budget => ({ budget, est: budget === 'mid' ? mid : at(budget) }));
+    const lists = out.map(l => { const m = new Map(); l.est.categories.forEach(c => c.items.forEach(i => m.set(i.sku, (m.get(i.sku) || 0) + i.qty))); return m; });
+    out.forEach((l, n) => {
+      const rest = lists.filter((x, m) => m !== n);
+      const words = [...lists[n]].filter(([sku]) => LEVEL_WORDS[sku] && rest.some(x => !x.has(sku))).map(([sku, qty]) => LEVEL_WORDS[sku][qty > 1 ? 1 : 0] || LEVEL_WORDS[sku][0]);
+      if (!lists[n].has('EL-009') && rest.some(x => x.has('EL-009'))) words.push('no exhaust fan');
+      const s = words.join(', ') + (words.length === 1 && words[0] === 'exhaust fan' ? ' included' : '');
+      l.what = s.charAt(0).toUpperCase() + s.slice(1);
+    });
+    return out;
   }
 
   /* ---- Estimate AI: Google Gemini reads the description, through the estimate-ai Edge Function ----
@@ -583,5 +618,5 @@
     } finally { clearTimeout(timer); }
   }
 
-  global.Estimator = { generate, ask, laborOf, detectType, detectSmall, areaFromPrompt, dimsFromPrompt, TYPES, INCLUDE_DEFAULTS, SCOPE_KEYS, LABOR };
+  global.Estimator = { generate, budgets, defaultScope, ask, laborOf, detectType, detectSmall, areaFromPrompt, dimsFromPrompt, TYPES, INCLUDE_DEFAULTS, SCOPE_KEYS, LABOR };
 })(window);
