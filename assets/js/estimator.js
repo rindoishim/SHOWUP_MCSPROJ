@@ -25,6 +25,9 @@
   const TYPES = {
     restroom: { title: 'Restroom build', icon: '', areaLabel: 'Floor area', hint: 'A 2m × 1.5m restroom = 3 sqm' },
     bedroom: { title: 'Room construction', icon: '', areaLabel: 'Floor area', hint: 'A 3m × 4m room = 12 sqm' },
+    /* a bedroom with its bathroom inside. Only the website has it: Estimate AI picks the bedroom, the restroom or a custom list,
+       and generate() turns that into this two-part list */
+    ensuite: { title: 'Bedroom with bathroom', icon: '', areaLabel: 'Floor area', hint: 'A 4.5m × 4m bedroom, its bathroom included = 18 sqm' },
     kitchen: { title: 'Kitchen renovation', icon: '', areaLabel: 'Floor area', hint: 'A 2.5m × 3m kitchen = 7.5 sqm' },
     fence: { title: 'Perimeter fence wall', icon: '', areaLabel: 'Wall face area', hint: '20m long × 2m high = 40 sqm of wall' },
     roofing: { title: 'Roof replacement', icon: '', areaLabel: 'Roof area', hint: 'Use the sloped roof surface area' },
@@ -41,6 +44,7 @@
   const INCLUDE_DEFAULTS = {
     restroom: ['plumbing', 'electrical', 'waterproofing', 'door', 'exhaust'],
     bedroom: ['electrical', 'door', 'ceiling', 'paint'],
+    ensuite: ['electrical', 'door', 'ceiling', 'paint', 'plumbing', 'waterproofing', 'exhaust'],
     kitchen: ['plumbing', 'electrical', 'exhaust', 'paint'],
     fence: ['paint'],
     roofing: [],
@@ -53,6 +57,7 @@
   const SCOPE_KEYS = {
     restroom: ['plumbing', 'electrical', 'waterproofing', 'door', 'exhaust', 'heater'],
     bedroom: ['electrical', 'door', 'ceiling', 'paint'],
+    ensuite: ['plumbing', 'electrical', 'waterproofing', 'door', 'ceiling', 'exhaust', 'paint', 'heater'],
     kitchen: ['plumbing', 'electrical', 'exhaust', 'paint', 'heater'],
     fence: ['paint'], roofing: [], flooring: [], painting: [],
     table: SMALL_KEYS, shelf: SMALL_KEYS, bench: SMALL_KEYS, cabinet: SMALL_KEYS.concat('hardware'), woodwork: SMALL_KEYS
@@ -67,6 +72,7 @@
   const KEY_NAMES = { plumbing: 'plumbing', electrical: 'electrical', waterproofing: 'waterproofing', door: 'the door', exhaust: 'the exhaust fan', heater: 'the water heater',
     ceiling: 'the ceiling', paint: 'paint', finish: 'the finish', fasteners: 'screws and nails', hardware: 'hinges and handles', tools: 'tools', safety: 'safety gear' };
   const listOf = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a.join('');
+  const num = x => String(Math.round(x * 100) / 100);
 
   /* what a small project is, from the description. A table or desk comes first ("a desk with a drawer" and
      "a table with a shelf underneath" are tables), and only whole words count ("vegetables" is not a table). */
@@ -79,6 +85,35 @@
     return 'woodwork';
   }
 
+  /* A bedroom with its own bathroom: the bedroom is the job and the bathroom is part of it ("master bedroom with a personal
+     bathroom inside", "a room with its own CR", "kwarto na may sariling banyo", "renovate the bedroom and bathroom").
+     A bathroom built for, in or beside a bedroom is a bathroom on its own. */
+  const BED = "\\bmaster(?:'?s)?\\s+bed\\s?rooms?\\b|\\bbed\\s?rooms?\\b|\\bkwarto\\b|\\bsilid\\b|\\b(?:a|the|my|our|new|one)\\s+room\\b";
+  const BATH = '\\bbath\\s?rooms?\\b|\\brest\\s?rooms?\\b|\\btoilets?\\b|\\bt\\s?&\\s?b\\b|\\bt and b\\b|\\bcr\\b|\\bcomfort rooms?\\b|\\bbanyo\\b|\\ben-?suite\\b';
+  const BED_RE = new RegExp(BED), BATH_RE = new RegExp(BATH);
+  const GAP = n => '(?:[^.;]|\\.(?=\\d)){0,' + n + '}?'; // up to n characters in the same sentence (a decimal point, as in 1.5 m, is no sentence end)
+  const ENSUITE = [
+    new RegExp('(?:' + BED + ')' + GAP(40) + '\\b(?:with|has|having|including|plus|may)\\b' + GAP(30) + '(?:' + BATH + ')'),
+    new RegExp('(?:' + BED + ')' + GAP(40) + '\\b(?:own|private|personal|attached|sariling)\\b' + GAP(15) + '(?:' + BATH + ')'),
+    new RegExp('(?:' + BED + ')\\s+(?:an?\\s+)?en-?suite\\b')
+  ];
+  /* both rooms named as one job, when the description builds or renovates them */
+  const BOTH = [new RegExp('(?:' + BED + ')\\s*(?:\\band\\b|&|\\bplus\\b)\\s*(?:its\\s+|the\\s+|a\\s+|an\\s+)?(?:own\\s+)?(?:' + BATH + ')'),
+    new RegExp('(?:' + BATH + ')\\s*(?:\\band\\b|&)\\s*(?:the\\s+|a\\s+)?(?:' + BED + ')')];
+  function isEnsuite(p, whole) {
+    if (!BED_RE.test(p) || !BATH_RE.test(p)) return false;
+    return ENSUITE.some(r => r.test(p)) || (!!whole && BOTH.some(r => r.test(p)));
+  }
+  /* the bathroom's own size in such a description: "a 2 x 1.5 m CR", "bathroom of 3 sqm". Not the room's: "4 x 4 m bedroom with a bathroom" */
+  const SIZE = '(\\d+(?:\\.\\d+)?)\\s*(?:m|meters?|metres?)?\\s*(?:x|×|by)\\s*(\\d+(?:\\.\\d+)?)(?:\\s*(?:m|meters?|metres?)\\b)?|(\\d+(?:\\.\\d+)?)\\s*(?:sqm|sq\\.?\\s?m|square (?:meters?|metres?)|m2|m²)';
+  const BATH_BEFORE = new RegExp('(?:' + SIZE + ')\\s+(?:(?!bed|room|with|and|plus|has|may\\b|na\\b)[a-z-]+\\s+){0,2}?(?:' + BATH + ')');
+  const BATH_AFTER = new RegExp('(?:' + BATH + ')\\s*(?:(?:is|of|measuring|about|around|approx\\.?|:|,)\\s*){0,2}(?:' + SIZE + ')');
+  /* its share of the floor area: the size the description gives, or a typical 3 sqm (2 × 1.5 m), less in a small room */
+  function bathOf(p, A) {
+    const m = p.match(BATH_BEFORE) || p.match(BATH_AFTER), s = !m ? 0 : m[3] ? +m[3] : m[1] * m[2];
+    return s >= 1 && s <= A * 0.6 ? { sqm: s, given: true } : { sqm: Math.round(Math.min(3, A * 0.3) * 10) / 10, given: false };
+  }
+
   /* strict: null instead of the room template when nothing points to a template (only the room, or no keyword),
      so the page doesn't price a whole room for, say, a pathway while Estimate AI is unavailable */
   function detectType(prompt, spec, strict) {
@@ -89,7 +124,7 @@
     if (ctype.includes('roof')) return 'roofing';
     if (ctype.includes('flooring')) return 'flooring';
     const p = (prompt || '').toLowerCase();
-    const whole = /\b(build|construct\w*|renovat\w*|remodel\w*|whole|entire|extension|addition)\b|\bnew\s+(\w+\s+)?(bath|rest|kitchen|room|bedroom|cr\b|comfort)|\badd(ing)?\s+an?\s+(new\s+)?(bed ?room|room|bath ?room|rest ?room|kitchen|cr)\b/.test(p);
+    const whole = /\b(build|construct\w*|renovat\w*|remodel\w*|whole|entire|extension|addition)\b|\bnew\s+(\w+\s+)?(bath|rest|kitchen|room|bedroom|cr\b|comfort)|\badd(ing)?\s+an?\s+(new\s+)?(\w+\s+)?(bed ?room|room|bath ?room|rest ?room|kitchen|cr)\b/.test(p);
     /* painting or tiling a room ("paint the bathroom walls", "tile the bedroom floor") is that job, not the room's whole list;
        paint on a fence or a roof is a custom job */
     if (!whole && /\b(re)?paint\w*|\bpintura\b/.test(p)) return strict && /fence|bakod|gate|roof|bubong|gutter/.test(p) ? null : 'painting';
@@ -99,12 +134,13 @@
     const part = strict && !whole && (/repair/.test(ctype) || /\b(replace|fix|repair|install|change|move|leak\w*|clog\w*|unclog|palit\w*|ayos\w*|ayus\w*|kabit\w*|ikabit|tagas\w*|sira\w*)\b|\badd\b|\b(water|drain|supply|sewer)\s+(line|pipe)s?\b/.test(p));
     /* mending a fence or a roof (a leak, a broken part) is a custom job; replacing it is the template */
     const mend = strict && !whole && /\b(fix|repair|patch|leak\w*|ayos\w*|ayus\w*|tagas\w*|sira\w*)\b/.test(p) && !/\b(replace|palit\w*|change|new)\b/.test(p);
+    if (/with (its own )?bath|own bath/.test(room) || (!/restroom|kitchen/.test(room) && isEnsuite(p, whole))) return part ? null : 'ensuite';
     if (room.includes('restroom') || /restroom|bathroom|toilet|\bcr\b|comfort room|banyo|shower|lavatory/.test(p)) return part ? null : 'restroom';
     if (room.includes('kitchen') || /kitchen|kusina|sink|lababo/.test(p)) return part ? null : 'kitchen';
     if (/fence|perimeter|bakod|boundary/.test(p)) return mend ? null : 'fence';
     if (/roof|bubong|gutter|yero/.test(p)) return mend ? null : 'roofing';
     /* building a room comes before its paint and floor: "a new bedroom with painted walls" is a room */
-    if (/addition|extension/.test(ctype) || /\b(extension|addition)\b|\badd(ing)? an? (new )?(bed)?room\b|\bnew\s+(\w+\s+)?(bed)?room\b|\b(build|construct)\w*\b[^.,]{0,25}\b((bed)?room|kwarto)\b/.test(p)) return 'bedroom';
+    if (/addition|extension/.test(ctype) || /\b(extension|addition)\b|\badd(ing)? an? (new )?(\w+ )?(bed)?room\b|\bnew\s+(\w+\s+)?(bed)?room\b|\b(build|construct)\w*\b[^.,]{0,25}\b((bed)?room|kwarto)\b/.test(p)) return 'bedroom';
     if (/paint|pintura/.test(p)) return 'painting';
     if (/floor|tiling|\btile/.test(p)) return 'flooring';
     if (!strict) return 'bedroom';
@@ -148,7 +184,9 @@
 
   /* Pull an explicit area out of the prompt, e.g. "3 sqm", "2m x 1.5m", "2.5 meters by 2 meters" */
   function areaFromPrompt(prompt) {
-    const p = (prompt || '').toLowerCase(), M = '(?:m|meters?|metres?|mtrs?)';
+    let p = (prompt || '').toLowerCase(); const M = '(?:m|meters?|metres?|mtrs?)';
+    /* a bedroom with its bathroom: the bathroom's own size ("with a 2 x 1.5 m CR") is not the floor area */
+    if (isEnsuite(p, true)) p = p.replace(BATH_BEFORE, ' ').replace(BATH_AFTER, ' ');
     let m = p.match(/(\d+(?:\.\d+)?)\s*(?:sqm|sq\.?\s?m|square (?:meters?|metres?)|m2|m²)/);
     if (m) return parseFloat(m[1]);
     m = p.match(new RegExp('(\\d+(?:\\.\\d+)?)\\s*' + M + '?\\s*(?:x|×|by)\\s*(\\d+(?:\\.\\d+)?)\\s*' + M + '\\b'));
@@ -207,12 +245,12 @@
         if (has('exhaust')) e.push(L('EL-009', 1));
         cat('electrical', 'Electrical', e);
       } else if (has('exhaust')) cat('exhaust', 'Exhaust fan', [L('EL-009', 1, 'Wired to an existing circuit')]);
-      masonry(wall, 0.4, 0.05);
+      masonry(spec.partition ? wall / 2 : wall, 0.4, 0.05); // a bathroom inside a bedroom builds only its two inner walls
       if (has('door')) cat('door', 'Door & hardware', [L('DH-001', 1, 'Water-resistant'), L('DH-003', 1)]);
     }
 
     else if (type === 'bedroom') {
-      const wall = Math.max(0, perim * 2.7 - 1.7 - 1.2); // less a door and a window
+      const wall = Math.max(0, (spec.outerA ? 4 * Math.sqrt(spec.outerA) : perim) * 2.7 - 1.7 - 1.2); // less a door and a window; with its bathroom inside, the whole room's walls
       masonry(wall, 0.35, 0.04);
       cat('flooring', 'Flooring', [L(floorTile, floorTileQty(floorTile)), L('TL-004', q(A / covers('TL-004', 4.5))), L('TL-005', q(A / covers('TL-005', 7)))]);
       if (has('ceiling')) cat('ceiling', 'Ceiling', [L('LW-003', q(A / covers('LW-003', 2.97) * 1.1), '4×8 board = 2.97 sqm'), L('LW-004', q(A * 1.1)), L('HW-TM1', q(A * 12), '1-inch screws into the metal furring')]);
@@ -297,9 +335,17 @@
     return C;
   }
 
+  /* a bedroom with its bathroom inside: the bedroom's list for the rest of the floor, with the walls around the whole room,
+     then the bathroom's list for its own floor, with new blocks only for its two inner walls (the other two are the room's) */
+  function ensuite(A, bath, tier, inc, spec) {
+    const part = (t, a, name, extra) => build(t, a, tier, inc.filter(k => SCOPE_KEYS[t].includes(k)), Object.assign({}, spec, extra))
+      .map(c => ({ id: t + '-' + c.id, label: name + ': ' + c.label, items: c.items }));
+    return part('bedroom', A - bath, 'Bedroom', { outerA: A }).concat(part('restroom', bath, 'Bathroom', { partition: true }));
+  }
+
   /* Products a template chooses between: the customer's form comes first, then what Estimate AI or the description says,
      then the budget. One Estimate AI lists as an extra is that choice, never a second line. */
-  const TILED = ['restroom', 'bedroom', 'kitchen', 'flooring'];
+  const TILED = ['restroom', 'bedroom', 'kitchen', 'flooring', 'ensuite'];
   const CHOICES = {
     tileFloor: { types: TILED, skus: { 'TL-001': 'ceramic', 'TL-003': 'porcelain' }, ai: 'floorTile',
       text: p => /porcelain|60\s*(cm\s*)?[x×]\s*60/.test(p) ? 'porcelain' : /ceramic|30\s*(cm\s*)?[x×]\s*30|anti-?slip/.test(p) ? 'ceramic' : '',
@@ -309,7 +355,7 @@
       text: p => /long[\s-]?span/.test(p) ? 'longspan' : /\b(gi|corrugated|yero)\b/.test(p) ? 'gi' : '',
       base: (type, tier) => tier === 'eco' ? 'gi' : 'longspan',
       note: v => (v === 'longspan' ? 'Long-span' : 'GI corrugated') + ' roofing sheets, as your description asks.' },
-    fixtureGrade: { types: ['restroom'], needs: 'plumbing', skus: { 'PL-007': 'economy', 'PL-008': 'premium' },
+    fixtureGrade: { types: ['restroom', 'ensuite'], needs: 'plumbing', skus: { 'PL-007': 'economy', 'PL-008': 'premium' },
       text: () => '', base: (type, tier) => tier === 'eco' ? 'economy' : 'premium',
       note: v => (v === 'economy' ? 'An economy' : 'A dual-flush') + ' toilet, as your description asks. To change it, pick Plumbing fixtures in step 2.' }
   };
@@ -329,8 +375,14 @@
    */
   function generate(opts) {
     const spec = opts.spec || {};
-    const ai = aiType(opts.ai, spec.small) ? opts.ai : null;
-    const type = opts.type || (ai && aiType(ai, spec.small)) || (spec.small ? detectSmall(opts.prompt) : detectType(opts.prompt, spec));
+    let ai = aiType(opts.ai, spec.small) ? opts.ai : null;
+    let type = opts.type || (ai && aiType(ai, spec.small)) || (spec.small ? detectSmall(opts.prompt) : detectType(opts.prompt, spec));
+    /* a bedroom with its own bathroom is no template of Estimate AI's: whichever it picked (the bedroom, the restroom or a custom list),
+       the two-part list covers both rooms. A custom list's items are a whole list of their own, not extras, so they are left out */
+    if (ai && !opts.type && !spec.small && /^(bedroom|restroom|custom)$/.test(type) && detectType(opts.prompt, spec, true) === 'ensuite') {
+      if (type === 'custom') ai = Object.assign({}, ai, { items: [] });
+      type = 'ensuite';
+    }
     const custom = type === 'custom';
     const T = custom ? { title: 'Custom project', icon: '', small: !!spec.small } : TYPES[type];
     const A = T.small ? 0 : Math.max(0.5, parseFloat(opts.sqm) || areaFromPrompt(opts.prompt) || 6);
@@ -344,8 +396,8 @@
       if (Array.isArray(spec.includes) && (spec.includes.length || own || spec.scopeFromList)) inc = spec.includes.slice();
       if (ai && Array.isArray(ai.includes)) {
         /* Estimate AI only adds to the customer's own ticks (on a small project, only a part the description asks for);
-           it replaces ticks the page set */
-        if (own) inc = inc.concat(ai.includes.filter(k => !inc.includes(k) && (!spec.small || (ASKS[k] && ASKS[k].test(p)))));
+           it replaces ticks the page set, except on a bedroom with its bathroom, which it read as one room */
+        if (own || type === 'ensuite') inc = inc.concat(ai.includes.filter(k => !inc.includes(k) && (!spec.small || (ASKS[k] && ASKS[k].test(p)))));
         else inc = ai.includes.slice();
       } else if (tier === 'eco' && !spec.includes) inc = inc.filter(k => k !== 'exhaust');
       if (!custom) inc = inc.filter(k => SCOPE_KEYS[type].includes(k));
@@ -356,14 +408,15 @@
     Object.keys(CHOICES).forEach(field => {
       const c = CHOICES[field];
       if (custom || !c.types.includes(type) || spec[field] || (c.needs && !inc.includes(c.needs))) return; // the toilet comes with plumbing
-      const v = ai ? ((c.ai && /^[a-z]+$/.test(ai[c.ai] || '') && Object.values(c.skus).includes(ai[c.ai]) && ai[c.ai]) || (ai.items || []).map(l => l && c.skus[l.sku]).find(Boolean) || '') : c.text(p);
+      /* Estimate AI's pick counts when its own template has the choice: a toilet it adds to a bedroom list is no choice of grade */
+      const v = ai && c.types.includes(ai.type) ? ((c.ai && /^[a-z]+$/.test(ai[c.ai] || '') && Object.values(c.skus).includes(ai[c.ai]) && ai[c.ai]) || (ai.items || []).map(l => l && c.skus[l.sku]).find(Boolean) || '') : c.text(p);
       if (!v) return;
       picked[field] = v;
       if (v !== c.base(type, tier)) notes.push(c.note(v));
     });
     /* when Estimate AI's scope differs from the ticks on step 2, say so (the page then ticks step 2 to match the list) */
     if (ai && !custom && !opts.includes && Array.isArray(spec.includes)) {
-      const shown = spec.includes.filter(k => SCOPE_KEYS[type].includes(k)), out = own ? [] : shown.filter(k => !inc.includes(k)), added = inc.filter(k => !shown.includes(k));
+      const shown = spec.includes.filter(k => SCOPE_KEYS[type].includes(k)), out = own || type === 'ensuite' ? [] : shown.filter(k => !inc.includes(k)), added = inc.filter(k => !shown.includes(k));
       const say = a => listOf(a.map(k => KEY_NAMES[k] || k)), it = a => a.length > 1 ? 'them' : 'it';
       if (out.length) notes.push('Estimate AI left out ' + say(out) + ', which your description doesn’t ask for. Tick ' + it(out) + ' on step 2 to add ' + it(out) + '.');
       if (added.length) notes.push('Estimate AI added ' + say(added) + ' from your description.');
@@ -371,8 +424,9 @@
     const walls = ai && /^(new|existing)$/.test(ai.walls || '') ? ai.walls
       : /renovat|remodel|repair/.test(ctype) ? 'existing' : /new construction|addition|extension/.test(ctype) ? 'new'
       : /\b(renovat|remodel|repair|retil|upgrad)\w*|\bexisting\b/.test(p) ? 'existing' : 'new';
-    const existingWalls = walls === 'existing' && (type === 'restroom' || type === 'bedroom');
-    const raw = custom ? [] : build(type, A, tier, inc, Object.assign({}, spec, picked, { existingWalls }));
+    const existingWalls = walls === 'existing' && (type === 'restroom' || type === 'bedroom' || type === 'ensuite');
+    const bspec = Object.assign({}, spec, picked, { existingWalls }), bath = type === 'ensuite' ? bathOf(p, A) : null;
+    const raw = custom ? [] : bath ? ensuite(A, bath.sqm, tier, inc, bspec) : build(type, A, tier, inc, bspec);
     /* Estimate AI's items: the whole list for a custom project, or extras the template doesn't cover.
        A product already on the list, another choice for one it chose, or one that does the same job is never added. */
     if (ai && ai.items && ai.items.length) {
@@ -399,7 +453,10 @@
         groups.forEach(g => raw.push(g)); // in Estimate AI's order: it lists the main materials first
       } else if (extra.length) raw.push({ id: 'ai', label: 'Added from your description', items: extra });
     }
+    if (bath) notes.push('This list has two parts: the bedroom (' + num(A - bath.sqm) + ' sqm) and its bathroom (' + num(bath.sqm) + ' sqm' + (bath.given ? ', from your description).'
+      : ', a typical size). If your bathroom is bigger or smaller, add its size to your description, for example “bathroom 2 x 1.5 m”.'));
     if (existingWalls) notes.push('The room’s walls stay, so this list has no hollow blocks or wall bars, only cement and sand for the floor and patching.');
+    else if (bath) notes.push('Footings, the floor slab, columns, beams and the roof are not on this list. It counts four new walls around the room and two inside it for the bathroom; a room that shares a wall with the house needs fewer blocks.');
     else if (type === 'bedroom' || type === 'restroom') notes.push('Footings, the floor slab, columns, beams and the roof are not on this list. It counts four new walls; a room that shares a wall with the house needs fewer blocks.');
     if (type === 'roofing' && !ai) notes.push('The area is the sloped roof, which is bigger than the floor under it: a 6 × 8 m house has about 73 sqm of roof with the eaves and slope.');
     if (type === 'kitchen' && inc.includes('plumbing')) notes.push('The sink drain needs a 2-inch PVC pipe, which we don’t stock yet. Ask our staff for one.');
@@ -420,7 +477,7 @@
     if (T.small) { laborPct = 0; notes.push('Small project: labor is not included. If you want a carpenter, ask our staff for a quote.'); notes.push('We can cut plywood to your sizes at the counter. Bring or attach your cut list.'); }
     else if (/2nd|3rd|4th/.test(fl)) { laborPct = 0.25; notes.push('Labor raised to 25% for hauling materials above ground floor.'); }
     if (/narrow|limited/i.test(spec.siteAccess || '')) notes.push('Limited site access. Let us know so we can send a smaller truck.');
-    if (/soft|filled/i.test(spec.soilCondition || '') && (type === 'fence' || type === 'bedroom')) notes.push('Soft or filled soil may need deeper footings; consult an engineer.');
+    if (/soft|filled/i.test(spec.soilCondition || '') && (type === 'fence' || type === 'bedroom' || type === 'ensuite')) notes.push('Soft or filled soil may need deeper footings; consult an engineer.');
     if (spec.hasBlueprint) notes.push('Your plan stays on this device. Bring it when you order or visit, and our staff can check the quantities with you.');
     if (inc.includes('heater')) notes.push('Water heaters are special-order items; ask our staff for available models.');
     const short = categories.flatMap(c => c.items).filter(i => i.short);

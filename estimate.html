@@ -210,6 +210,10 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
   .strip{grid-template-columns:1fr 1fr}
   .res-head{margin-left:8px;margin-right:8px;border-radius:var(--r-lg)}
 }
+/* just above the one-column layout the form column is narrow: stack step 2's paired fields so a long choice ("Renovation / remodeling") shows in full */
+@media (min-width:1001px) and (max-width:1100px){
+  #step-2 .grid-2{grid-template-columns:1fr}
+}
 @media (max-width:560px){
   .budget{grid-template-columns:1fr}
   .row{grid-template-columns:48px minmax(0,1fr);row-gap:8px}
@@ -317,7 +321,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
       <span class="fl">Project type and scope</span>
       <div class="grid-2">
         <div class="field"><label class="label" for="sp-ctype">Construction type</label><select class="select" id="sp-ctype" required><option value="">Choose one</option><optgroup label="Residential"><option>New construction</option><option>Room addition / extension</option><option>Renovation / remodeling</option><option>Repair / patching</option></optgroup><optgroup label="Structural / civil"><option>Perimeter fence / wall</option><option>Roof replacement</option><option>Flooring installation only</option></optgroup></select></div>
-        <div class="field"><label class="label" for="sp-room">Room or area</label><select class="select" id="sp-room" required><option value="">Choose one</option><option>Restroom / bathroom</option><option>Bedroom</option><option>Kitchen</option><option>Living room</option><option>Garage / carport</option><option>Outdoor / perimeter</option><option>Roof</option><option>Other</option></select></div>
+        <div class="field"><label class="label" for="sp-room">Room or area</label><select class="select" id="sp-room" required><option value="">Choose one</option><option>Restroom / bathroom</option><option>Bedroom</option><option>Bedroom with bathroom</option><option>Kitchen</option><option>Living room</option><option>Garage / carport</option><option>Outdoor / perimeter</option><option>Roof</option><option>Other</option></select></div>
         <div class="field full"><label class="label" for="sp-name">Project name <span class="opt">optional</span></label><input class="input" id="sp-name" placeholder="e.g. Ground floor restroom renovation"/></div>
       </div>
     </div>
@@ -589,7 +593,7 @@ VH.ready.then(function(){
     $('bp-l').textContent = 'Floor plan or blueprint';
     // pre-select the scope this kind of project usually needs (the first time, and again when the project changes)
     const t = Estimator.detectType($('prompt').value, {}), changed = s2Type && s2Type!==t;
-    const roomGuess = {restroom:'Restroom / bathroom', kitchen:'Kitchen', fence:'Outdoor / perimeter', roofing:'Roof'}[t];
+    const roomGuess = {restroom:'Restroom / bathroom', ensuite:'Bedroom with bathroom', kitchen:'Kitchen', fence:'Outdoor / perimeter', roofing:'Roof'}[t];
     const typeGuess = {fence:'Perimeter fence / wall', roofing:'Roof replacement', flooring:'Flooring installation only'}[t];
     /* room and construction type outrank the description when the list is made, so a new kind of project
        must not keep the last one's ("Restroom / bathroom" would turn a bedroom estimate into a restroom) */
@@ -687,7 +691,7 @@ VH.ready.then(function(){
     const typed = id => { const v = +$(id).value; return v > 0 ? v : 0; };
     if(mode==='small') return { mode, prompt, budget, includes: spec.includes, guess: Estimator.detectSmall(prompt),
       dims: { l: typed('d-l'), w: typed('d-w'), h: typed('d-h'), pieces: typed('d-n') } };
-    return { mode, prompt, budget, includes: spec.includes, scopeDefault: !spec.scopeTouched, sqm: sqmFrom==='default' ? 0 : sqm, guess: Estimator.detectType(prompt, spec, true) || '',
+    return { mode, prompt, budget, includes: spec.includes, scopeDefault: !spec.scopeTouched, sqm: sqmFrom==='default' ? 0 : sqm, guess: (g => g==='ensuite' ? 'bedroom' : g || '')(Estimator.detectType(prompt, spec, true)), // a bedroom with its bathroom is our own list; the function knows the bedroom
       form: { constructionType: spec.constructionType, roomType: spec.roomType, floorLevel: spec.floorLevel, siteAccess: spec.siteAccess,
         soilCondition: spec.soilCondition, floorTile: spec.tileFloor, plumbingFixtures: spec.fixtureGrade } };
   }
@@ -810,7 +814,7 @@ VH.ready.then(function(){
       await wait(420); if(my!==ticket) return;
       result = Estimator.generate({prompt, sqm: sizes.sqm, budget, spec, ai: plan, aiModel: answer.model});
       /* step 2's ticks show what the list covers, so a part Estimate AI left out can be ticked back */
-      if(plan && plan.type!=='custom'){
+      if(plan && result.type!=='custom'){ // a custom list Estimate AI made for a bedroom with its bathroom becomes the two-part list, so it counts
         document.querySelectorAll(mode==='small' ? '#sp-inc-s input' : '#sp-inc input').forEach(c=>{ if(!c.closest('.ck').hidden) c.checked = result.includes.includes(c.value); });
         if(mode==='small') smallTouched = true; else if(!scopeTouched) scopeFromList = true; // the ticks now show the list's parts, even when none is ticked
       }
