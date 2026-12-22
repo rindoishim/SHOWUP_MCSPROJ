@@ -108,9 +108,18 @@
   const SIZE = '(\\d+(?:\\.\\d+)?)\\s*(?:m|meters?|metres?)?\\s*(?:x|×|by)\\s*(\\d+(?:\\.\\d+)?)(?:\\s*(?:m|meters?|metres?)\\b)?|(\\d+(?:\\.\\d+)?)\\s*(?:sqm|sq\\.?\\s?m|square (?:meters?|metres?)|m2|m²)';
   const BATH_BEFORE = new RegExp('(?:' + SIZE + ')\\s+(?:(?!bed|room|with|and|plus|has|may\\b|na\\b)[a-z-]+\\s+){0,2}?(?:' + BATH + ')');
   const BATH_AFTER = new RegExp('(?:' + BATH + ')\\s*(?:(?:is|of|measuring|about|around|approx\\.?|:|,)\\s*){0,2}(?:' + SIZE + ')');
+  /* a size after the bathroom with a word tying it to the bathroom ("bathroom of 3 sqm", "CR measuring 2 x 1.5 m").
+     Without one ("kwarto na may sariling banyo, 4 x 4.5 m", "bedroom with T&B 18 sqm") a size is the bathroom's
+     only when the description gives another size for the room, or it's too small for both rooms ("bedroom with T&B 2x2") */
+  const BATH_AFTER_TIED = new RegExp('(?:' + BATH + ')\\s*,?\\s*(?:(?:is|of|measuring|about|around|approx\\.?|:)\\s*){1,2}(?:' + SIZE + ')');
+  function bathMatch(p) {
+    const m = p.match(BATH_BEFORE) || p.match(BATH_AFTER_TIED); if (m) return m;
+    const w = p.match(BATH_AFTER); if (!w) return null;
+    return (w[3] ? +w[3] : w[1] * w[2]) < 7 || areaOf(p.replace(w[0], ' ')) != null ? w : null;
+  }
   /* its share of the floor area: the size the description gives, or a typical 3 sqm (2 × 1.5 m), less in a small room */
   function bathOf(p, A) {
-    const m = p.match(BATH_BEFORE) || p.match(BATH_AFTER), s = !m ? 0 : m[3] ? +m[3] : m[1] * m[2];
+    const m = bathMatch(p), s = !m ? 0 : m[3] ? +m[3] : m[1] * m[2];
     return s >= 1 && s <= A * 0.6 ? { sqm: s, given: true } : { sqm: Math.round(Math.min(3, A * 0.3) * 10) / 10, given: false };
   }
 
@@ -135,7 +144,7 @@
     /* mending a fence or a roof (a leak, a broken part) is a custom job; replacing it is the template */
     const mend = strict && !whole && /\b(fix|repair|patch|leak\w*|ayos\w*|ayus\w*|tagas\w*|sira\w*)\b/.test(p) && !/\b(replace|palit\w*|change|new)\b/.test(p);
     if (/with (its own )?bath|own bath/.test(room) || (!/restroom|kitchen/.test(room) && isEnsuite(p, whole))) return part ? null : 'ensuite';
-    if (room.includes('restroom') || /restroom|bathroom|toilet|\bcr\b|comfort room|banyo|shower|lavatory/.test(p)) return part ? null : 'restroom';
+    if (room.includes('restroom') || /restroom|bathroom|toilet|\bcr\b|comfort room|banyo|shower|lavatory|\bt\s?&\s?b\b|\bt and b\b/.test(p)) return part ? null : 'restroom';
     if (room.includes('kitchen') || /kitchen|kusina|sink|lababo/.test(p)) return part ? null : 'kitchen';
     if (/fence|perimeter|bakod|boundary/.test(p)) return mend ? null : 'fence';
     if (/roof|bubong|gutter|yero/.test(p)) return mend ? null : 'roofing';
@@ -184,15 +193,22 @@
 
   /* Pull an explicit area out of the prompt, e.g. "3 sqm", "2m x 1.5m", "2.5 meters by 2 meters" */
   function areaFromPrompt(prompt) {
-    let p = (prompt || '').toLowerCase(); const M = '(?:m|meters?|metres?|mtrs?)';
+    let p = (prompt || '').toLowerCase();
     /* a bedroom with its bathroom: the bathroom's own size ("with a 2 x 1.5 m CR") is not the floor area */
-    if (isEnsuite(p, true)) p = p.replace(BATH_BEFORE, ' ').replace(BATH_AFTER, ' ');
+    if (isEnsuite(p, true)) { const m = bathMatch(p); if (m) p = p.replace(m[0], ' '); }
+    return areaOf(p);
+  }
+  function areaOf(p) {
+    const M = '(?:m|meters?|metres?|mtrs?)';
     let m = p.match(/(\d+(?:\.\d+)?)\s*(?:sqm|sq\.?\s?m|square (?:meters?|metres?)|m2|m²)/);
     if (m) return parseFloat(m[1]);
     m = p.match(new RegExp('(\\d+(?:\\.\\d+)?)\\s*' + M + '?\\s*(?:x|×|by)\\s*(\\d+(?:\\.\\d+)?)\\s*' + M + '\\b'));
     if (m) return parseFloat(m[1]) * parseFloat(m[2]);
     /* no unit, but the room says it: "a 3x4 bedroom", "2 by 2 bathroom" (not "2x4 lumber") */
     m = p.match(/(\d+(?:\.\d+)?)\s*(?:x|×|by)\s*(\d+(?:\.\d+)?)\s+(?:(?:bed|living |dining )?rooms?|bathrooms?|restrooms?|kitchens?|cr\b|comfort room|house|garage|carport|area|floor|space|kwarto|banyo|kusina)/);
+    if (m) return parseFloat(m[1]) * parseFloat(m[2]);
+    /* or the room comes first: "bedroom 3x4", "T&B renovation 2 by 2" (not "room for 2x4 lumber") */
+    m = p.match(/(?:(?:bed|living |dining )?rooms?|bathrooms?|restrooms?|kitchens?|\bcr\b|comfort room|garage|carport|kwarto|banyo|kusina|\bt\s?&\s?b\b)(?:\s+[a-z-]+){0,2}?\s+(\d+(?:\.\d+)?)\s*(?:x|×|by)\s*(\d+(?:\.\d+)?)(?![\d.]|\s*(?:cm|mm|in\b|inch|ft\b|feet|foot|lumber|wood|kahoy|plywood))/);
     if (m) return parseFloat(m[1]) * parseFloat(m[2]);
     /* "25 meters long and 2 meters high", "3 m wide and 4 m long" */
     const side = {};
@@ -202,6 +218,54 @@
     }
     if (side.l && (side.h || side.w)) return side.l * (side.h || side.w);
     return null;
+  }
+
+  /* Labor, priced by trade like a contractor's labor-only (pakyaw) quote, at the middle of the 2026 Metro Manila rates
+     contractors publish (AEDO Construction, RenovationCalc PH). Each category of a template says what work it takes, by area;
+     electrical points, plumbing fixtures and doors are counted from the list itself, so a line set to 0 takes its labor with it. */
+  const LABOR = {
+    block: { rate: 300, unit: ['sqm', 'sqm'], label: 'Laying blocks' },        // ₱200–400 per sqm of wall
+    plaster: { rate: 195, unit: ['sqm', 'sqm'], label: 'Plastering' },         // ₱90–300 per sqm, each face
+    screed: { rate: 100, unit: ['sqm', 'sqm'], label: 'Floor screed' },        // 5 cm at ₱1,500–2,500 per cu.m
+    patch: { rate: 20, unit: ['sqm', 'sqm'], label: 'Patching walls' },
+    tile: { rate: 475, unit: ['sqm', 'sqm'], label: 'Tiling' },                // ₱350–600 per sqm, waterproofing included
+    paint: { rate: 185, unit: ['sqm', 'sqm'], label: 'Painting' },             // ₱120–250 per sqm, 2–3 coats
+    ceiling: { rate: 150, unit: ['sqm', 'sqm'], label: 'Ceiling boards' },     // a carpenter and helper do 10–15 sqm a day
+    roof: { rate: 275, unit: ['sqm', 'sqm'], label: 'Roofing' },               // ₱200–350 per sqm
+    concrete: { rate: 2000, unit: ['cu.m', 'cu.m'], label: 'Posts & footings' }, // ₱1,500–2,500 per cu.m
+    point: { rate: 400, unit: ['point', 'points'], label: 'Electrical points' }, // an electrician and helper do about 4 a day
+    fixture: { rate: 1700, unit: ['fixture', 'fixtures'], label: 'Plumbing fixtures' }, // about a day of plumber and helper each
+    door: { rate: 1200, unit: ['door', 'doors'], label: 'Installing doors' }
+  };
+  /* the work a product on the list brings: an outlet, switch, light or exhaust fan is a point; a floor drain is half a fixture */
+  const COUNTED = { 'EL-004': ['point', 1], 'EL-005': ['point', 1], 'EL-006': ['point', 1], 'EL-007': ['point', 1], 'EL-009': ['point', 1],
+    'PL-007': ['fixture', 1], 'PL-008': ['fixture', 1], 'PL-009': ['fixture', 1], 'PL-010': ['fixture', 1], 'PL-011': ['fixture', 0.5], 'PL-012': ['fixture', 1],
+    'DH-001': ['door', 1], 'DH-002': ['door', 1] };
+  const NO_LABOR = /^(HT|PT|SF)-/; // tools and safety gear
+  /* items Estimate AI adds (and custom lists) have no trade rate: their labor is about half their price, a third of their installed cost */
+  const OTHER_SHARE = 0.5;
+  /* { labor, parts: [{ label, detail, cost }] } for a list's categories. upper: the work is above the ground floor (25% more) */
+  function laborOf(categories, upper) {
+    const by = {}, add = (k, qty) => { if (qty > 0) by[k] = (by[k] || 0) + qty; };
+    let other = 0;
+    (categories || []).forEach(c => {
+      const items = c.items || [];
+      if (!items.some(i => i.qty > 0)) return; // all of it set to 0: no work
+      items.forEach(i => {
+        const k = COUNTED[i.sku];
+        if (k) add(k[0], i.qty * k[1]);
+        else if (!c.work && !NO_LABOR.test(i.sku)) other += (i.price || 0) * i.qty;
+      });
+      (c.work || []).forEach(([k, qty]) => add(k, qty));
+    });
+    const parts = Object.keys(LABOR).filter(k => by[k]).map(k => {
+      const t = LABOR[k], qty = Math.round(by[k] * 10) / 10;
+      return { label: t.label, detail: num(qty) + ' ' + t.unit[qty === 1 ? 0 : 1] + ' × ₱' + t.rate.toLocaleString('en-PH'), cost: Math.round(qty * t.rate) };
+    });
+    if (other > 0) parts.push({ label: 'Installing the added items', detail: 'about half their price', cost: Math.round(other * OTHER_SHARE) });
+    const base = parts.reduce((a, x) => a + x.cost, 0);
+    if (upper && base) parts.push({ label: 'Above the ground floor', detail: '25% more, to carry materials up', cost: Math.round(base * 0.25) });
+    return { labor: parts.reduce((a, x) => a + x.cost, 0), parts };
   }
 
   function build(type, A, tier, inc, spec) {
@@ -218,15 +282,16 @@
     const light = eco ? 'EL-006' : 'EL-007';
     const oldWalls = !!spec.existingWalls; // a renovation or repair: the room's walls stay
     const C = [];
-    const cat = (id, label, items) => { if (items.length) C.push({ id, label, items }); };
+    /* work: the labor this part takes, [[trade, qty], ...] (see LABOR). Points, fixtures and doors are counted from the items */
+    const cat = (id, label, items, work) => { if (items.length) C.push({ id, label, items, work: work || [] }); };
     const L = (sku, qty, note) => ({ sku, qty, note: note || '' });
     const lights = n => light === 'EL-006' ? [L(light, n), L('EL-012', n, 'A holder for each bulb')] : [L(light, n)];
     /* new 4" CHB walls, laid and plastered on both faces: about 0.9 bag of cement and 0.075 cu.m of sand per sqm.
        Walls that stay only need cement and sand for the floor screed and some patching. */
     const masonry = (wall, screed, sand) => oldWalls
-      ? cat('masonry', 'Floor preparation', [L('MA-001', q(A * screed + wall * 0.05), 'Floor screed and patching'), L('MA-004', q(A * sand + wall * 0.005))])
+      ? cat('masonry', 'Floor preparation', [L('MA-001', q(A * screed + wall * 0.05), 'Floor screed and patching'), L('MA-004', q(A * sand + wall * 0.005))], [['screed', A], ['patch', wall]])
       : cat('masonry', 'Masonry & structure', [L('MA-002', q(wall / covers('MA-002', 0.08) * 1.05), '12.5 blocks per sqm + 5%'), L('MA-001', q(wall * 0.9 + A * screed), 'Laying, plaster on both faces & floor screed'),
-        L('MA-004', q(wall * 0.075 + A * sand)), L('MA-006', q(wall * 0.55), 'Vertical & horizontal bars'), L('MA-008', q(wall / 30))]);
+        L('MA-004', q(wall * 0.075 + A * sand)), L('MA-006', q(wall * 0.55), 'Vertical & horizontal bars'), L('MA-008', q(wall / 30))], [['block', wall], ['plaster', wall * 2], ['screed', A]]);
 
     if (type === 'restroom') {
       const wall = Math.max(0, perim * 2.4 - 1.4);
@@ -238,7 +303,7 @@
       const tiles = [L(floorTile, floorTileQty(floorTile), 'Includes 10% cutting allowance'), L('TL-002', q(wall / covers('TL-002', 0.06) * 1.1), 'Full-height wall tiles'),
         L('TL-004', q((A + wall) / covers('TL-004', 4.5))), L('TL-005', q((A + wall) / covers('TL-005', 7)))];
       if (has('waterproofing')) tiles.push(L('MA-009', q((A + perim * 0.3) * 2 / covers('MA-009', 3)), '2 coats on the floor and 30 cm up the walls'));
-      cat('tiles', 'Tiles & waterproofing', tiles);
+      cat('tiles', 'Tiles & waterproofing', tiles, [['tile', A + wall]]);
       if (has('electrical')) {
         /* two wires in every run: 2.0 mm² for the light and fan, 3.5 mm² for the outlet */
         const e = [L('EL-002', q(10 + A * 3), 'Lighting circuit'), L('EL-003', q(8 + A * 2), 'Outlet circuit'), L('EL-004', 1, 'GFCI-ready location near lavatory'), L('EL-005', 1), ...lights(1), L('EL-008', q(2 + A * 0.8))];
@@ -252,15 +317,15 @@
     else if (type === 'bedroom') {
       const wall = Math.max(0, (spec.outerA ? 4 * Math.sqrt(spec.outerA) : perim) * 2.7 - 1.7 - 1.2); // less a door and a window; with its bathroom inside, the whole room's walls
       masonry(wall, 0.35, 0.04);
-      cat('flooring', 'Flooring', [L(floorTile, floorTileQty(floorTile)), L('TL-004', q(A / covers('TL-004', 4.5))), L('TL-005', q(A / covers('TL-005', 7)))]);
-      if (has('ceiling')) cat('ceiling', 'Ceiling', [L('LW-003', q(A / covers('LW-003', 2.97) * 1.1), '4×8 board = 2.97 sqm'), L('LW-004', q(A * 1.1)), L('HW-TM1', q(A * 12), '1-inch screws into the metal furring')]);
+      cat('flooring', 'Flooring', [L(floorTile, floorTileQty(floorTile)), L('TL-004', q(A / covers('TL-004', 4.5))), L('TL-005', q(A / covers('TL-005', 7)))], [['tile', A]]);
+      if (has('ceiling')) cat('ceiling', 'Ceiling', [L('LW-003', q(A / covers('LW-003', 2.97) * 1.1), '4×8 board = 2.97 sqm'), L('LW-004', q(A * 1.1)), L('HW-TM1', q(A * 12), '1-inch screws into the metal furring')], [['ceiling', A]]);
       if (has('electrical')) cat('electrical', 'Electrical', [L('EL-002', q(15 + A * 2.5), 'Lighting circuit'), L('EL-003', q(20 + A * 2.5), 'Outlet circuit'),
         L('EL-004', q(A / 6) + 1), L('EL-005', A > 14 ? 2 : 1), ...lights(eco ? q(A / 9) : q(A / 4)), L('EL-001', 1), L('EL-008', q(3 + A * 0.6))]);
       if (has('paint')) {
         /* new walls are skimmed and painted on both faces, walls that stay on the inside; the ceiling too when it's on the list */
         const faces = oldWalls ? wall : wall * 2, area = faces + (has('ceiling') ? A : 0);
         cat('finish', 'Walls & paint', [L('PA-005', q((oldWalls ? wall * 0.5 : faces) / covers('PA-005', 18)), oldWalls ? 'Patch & smoothen' : 'Both faces of new walls'),
-          L('PA-004', q(area / covers('PA-004', 30))), L('PA-001', q(area * 2 / covers('PA-001', 35)), has('ceiling') ? '2 coats, walls and ceiling' : '2 coats'), L('HT-006', q(area / 60))]);
+          L('PA-004', q(area / covers('PA-004', 30))), L('PA-001', q(area * 2 / covers('PA-001', 35)), has('ceiling') ? '2 coats, walls and ceiling' : '2 coats'), L('HT-006', q(area / 60))], [['paint', area]]);
       }
       if (has('door')) cat('door', 'Door & hardware', [L('DH-002', 1), L('MD-010', 3, 'Jamb: two sides and the head'), L('DH-003', 1), L('DH-004', 2)]);
     }
@@ -270,21 +335,22 @@
       const wall = perim * 2.7;
       if (has('plumbing')) cat('plumbing', 'Plumbing & fixtures', [L('PL-012', 1), L('PL-013', 1), L('PL-001', q(2 + A * 0.1), 'Water supply line'), L('PL-004', 1), L('PL-006', 1, 'Main shut-off'),
         L('PL-015', 1, 'Shut-off under the sink'), L('PL-017', 1, 'Faucet supply hose'), L('PL-014', 2)]);
-      cat('tiles', 'Tiles', [L(floorTile, floorTileQty(floorTile)), L('TL-002', q(back / covers('TL-002', 0.06) * 1.1), 'Backsplash along counters'), L('TL-004', q((A + back) / covers('TL-004', 4.5))), L('TL-005', q((A + back) / covers('TL-005', 7)))]);
+      cat('tiles', 'Tiles', [L(floorTile, floorTileQty(floorTile)), L('TL-002', q(back / covers('TL-002', 0.06) * 1.1), 'Backsplash along counters'), L('TL-004', q((A + back) / covers('TL-004', 4.5))), L('TL-005', q((A + back) / covers('TL-005', 7)))], [['tile', A + back]]);
       if (has('electrical')) {
         const e = [L('EL-003', q(15 + A * 2), 'Appliance circuit'), L('EL-002', q(10 + A * 1.5)), L('EL-004', q(A / 3) + 1, 'Counter-top outlets'), L('EL-005', 1), L('EL-007', q(A / 4)), L('EL-001', 2, 'Separate appliance breaker'), L('EL-008', q(3 + A * 0.6))];
         if (has('exhaust')) e.push(L('EL-009', 1));
         cat('electrical', 'Electrical', e);
       } else if (has('exhaust')) cat('exhaust', 'Exhaust fan', [L('EL-009', 1, 'Wired to an existing circuit')]);
-      if (has('paint')) cat('finish', 'Walls & paint', [L('PA-004', q(wall * 0.6 / covers('PA-004', 30))), L('PA-001', q(wall * 0.6 * 2 / covers('PA-001', 35))), L('HT-006', 1)]);
+      if (has('paint')) cat('finish', 'Walls & paint', [L('PA-004', q(wall * 0.6 / covers('PA-004', 30))), L('PA-001', q(wall * 0.6 * 2 / covers('PA-001', 35))), L('HT-006', 1)], [['paint', wall * 0.6]]);
     }
 
     else if (type === 'fence') {
       /* 6" CHB laid and plastered on both faces (about 1.4 bags of cement and 0.12 cu.m of sand per sqm: its cores take twice a 4" wall's mortar),
          plus 20×20 cm posts every 3 m and their footings: about 0.04 cu.m of class A concrete per sqm of fence (9 bags, 0.5 cu.m sand, 1 cu.m gravel per cu.m) */
-      cat('masonry', 'Masonry & footing', [L('MA-003', q(A / covers('MA-003', 0.08) * 1.05), '6" CHB, 12.5 per sqm + 5%'), L('MA-001', q(A * 1.75), 'Laying, plaster, posts & footings'), L('MA-004', q(A * 0.14)), L('MA-005', q(A * 0.05), 'Posts & footings')]);
+      cat('masonry', 'Masonry & footing', [L('MA-003', q(A / covers('MA-003', 0.08) * 1.05), '6" CHB, 12.5 per sqm + 5%'), L('MA-001', q(A * 1.75), 'Laying, plaster, posts & footings'), L('MA-004', q(A * 0.14)), L('MA-005', q(A * 0.05), 'Posts & footings')],
+        [['block', A], ['plaster', A * 2], ['concrete', A * 0.04]]);
       cat('steel', 'Reinforcement', [L('MA-006', q(A * 0.9), 'Wall bars @ 60cm + post ties'), L('MA-007', q(A * 0.55), 'Post bars & footing mats'), L('MA-008', q(A * 0.1))]);
-      if (has('paint')) cat('finish', 'Finishing', [L('PA-004', q(A * 2 / covers('PA-004', 30))), L('PA-002', q(A * 2 * 2 / covers('PA-002', 30)), 'Both faces, 2 coats'), L('HT-006', 1)]);
+      if (has('paint')) cat('finish', 'Finishing', [L('PA-004', q(A * 2 / covers('PA-004', 30))), L('PA-002', q(A * 2 * 2 / covers('PA-002', 30)), 'Both faces, 2 coats'), L('HT-006', 1)], [['paint', A * 2]]);
       cat('tools', 'Tools & safety', [L('HT-005', 2), L('SF-002', 2)]);
     }
 
@@ -292,13 +358,13 @@
       /* GI corrugated on Economy, long-span otherwise, unless the customer asked for one */
       const rs = (spec.roofSheet || '').toLowerCase(), longspan = rs.includes('long') ? true : rs.includes('gi') ? false : !eco;
       const sheet = longspan ? L('RF-002', q(A * 1.1), 'Linear meters at ~1m effective width') : L('RF-001', q(A / covers('RF-001', 1.6) * 1.1), 'Effective cover per sheet, plus 10% for end laps and cuts');
-      cat('roofing', 'Roofing', [sheet, L('RF-004', q(A / 0.6 / lengthOf('RF-004', 6) * 1.1), 'Purlins @ 60cm, plus 10%'), L('RF-003', q(A * 7 / 100)), L('RF-005', q(A / 15))]);
+      cat('roofing', 'Roofing', [sheet, L('RF-004', q(A / 0.6 / lengthOf('RF-004', 6) * 1.1), 'Purlins @ 60cm, plus 10%'), L('RF-003', q(A * 7 / 100)), L('RF-005', q(A / 15))], [['roof', A]]);
       cat('tools', 'Safety', [L('SF-002', 2), L('SF-001', 2)]);
     }
 
     else if (type === 'flooring') {
-      cat('flooring', 'Flooring', [L(floorTile, floorTileQty(floorTile)), L('TL-004', q(A / covers('TL-004', 4.5))), L('TL-005', q(A / covers('TL-005', 7)))]);
-      cat('masonry', 'Floor preparation', [L('MA-001', q(A * 0.15), 'Leveling screed'), L('MA-004', q(A * 0.02))]);
+      cat('flooring', 'Flooring', [L(floorTile, floorTileQty(floorTile)), L('TL-004', q(A / covers('TL-004', 4.5))), L('TL-005', q(A / covers('TL-005', 7)))], [['tile', A]]);
+      cat('masonry', 'Floor preparation', [L('MA-001', q(A * 0.15), 'Leveling screed'), L('MA-004', q(A * 0.02))], [['screed', A]]);
     }
 
     else if (TYPES[type].small) {
@@ -329,7 +395,7 @@
 
     else if (type === 'painting') {
       const wall = perim * 2.7;
-      cat('finish', 'Paint & preparation', [L('PA-005', q(wall * 0.5 / covers('PA-005', 18)), 'Patching about half the wall area'), L('PA-004', q(wall / covers('PA-004', 30))), L('PA-001', q(wall * 2 / covers('PA-001', 35)), '2 coats'), L('HT-006', q(1 + wall / 80))]);
+      cat('finish', 'Paint & preparation', [L('PA-005', q(wall * 0.5 / covers('PA-005', 18)), 'Patching about half the wall area'), L('PA-004', q(wall / covers('PA-004', 30))), L('PA-001', q(wall * 2 / covers('PA-001', 35)), '2 coats'), L('HT-006', q(1 + wall / 80))], [['paint', wall]]);
     }
 
     return C;
@@ -339,7 +405,7 @@
      then the bathroom's list for its own floor, with new blocks only for its two inner walls (the other two are the room's) */
   function ensuite(A, bath, tier, inc, spec) {
     const part = (t, a, name, extra) => build(t, a, tier, inc.filter(k => SCOPE_KEYS[t].includes(k)), Object.assign({}, spec, extra))
-      .map(c => ({ id: t + '-' + c.id, label: name + ': ' + c.label, items: c.items }));
+      .map(c => ({ id: t + '-' + c.id, label: name + ': ' + c.label, items: c.items, work: c.work }));
     return part('bedroom', A - bath, 'Bedroom', { outerA: A }).concat(part('restroom', bath, 'Bathroom', { partition: true }));
   }
 
@@ -469,13 +535,12 @@
         const line = p.price * l.qty; materials += line;
         return { id: p.id, sku: p.sku, name: p.name, brand: p.brand, unit: p.unit, price: p.price, qty: l.qty, line, note: l.note, stock: p.stock, catId: p.catId, short: l.qty > p.stock, ai: !!l.ai };
       }).filter(Boolean);
-      return { id: c.id, label: c.label, items, total: items.reduce((a, i) => a + i.line, 0) };
+      return { id: c.id, label: c.label, items, total: items.reduce((a, i) => a + i.line, 0), work: c.work };
     }).filter(c => c.items.length);
 
-    let laborPct = 0.20;
-    const fl = (spec.floorLevel || '');
-    if (T.small) { laborPct = 0; notes.push('Small project: labor is not included. If you want a carpenter, ask our staff for a quote.'); notes.push('We can cut plywood to your sizes at the counter. Bring or attach your cut list.'); }
-    else if (/2nd|3rd|4th/.test(fl)) { laborPct = 0.25; notes.push('Labor raised to 25% for hauling materials above ground floor.'); }
+    const upper = !T.small && /2nd|3rd|4th/.test(spec.floorLevel || '');
+    if (T.small) { notes.push('Small project: labor is not included. If you want a carpenter, ask our staff for a quote.'); notes.push('We can cut plywood to your sizes at the counter. Bring or attach your cut list.'); }
+    else if (upper) notes.push('Labor is 25% higher above the ground floor: the materials are carried up by hand.');
     if (/narrow|limited/i.test(spec.siteAccess || '')) notes.push('Limited site access. Let us know so we can send a smaller truck.');
     if (/soft|filled/i.test(spec.soilCondition || '') && (type === 'fence' || type === 'bedroom' || type === 'ensuite')) notes.push('Soft or filled soil may need deeper footings; consult an engineer.');
     if (spec.hasBlueprint) notes.push('Your plan stays on this device. Bring it when you order or visit, and our staff can check the quantities with you.');
@@ -483,11 +548,11 @@
     const short = categories.flatMap(c => c.items).filter(i => i.short);
     if (short.length) notes.push((short.length === 1 ? '1 item exceeds' : short.length + ' items exceed') + ' current stock. We will reserve what is available and restock the rest.');
 
-    const labor = Math.round(materials * laborPct);
+    const L = T.small ? { labor: 0, parts: [] } : laborOf(categories, upper), labor = L.labor;
     const contingency = Math.round(materials * 0.10);
     return {
       type, title: (ai && ai.title) || T.title, icon: T.icon, small: !!T.small, dims: T.small ? spec.dims : null, sqm: A, budget: tier, includes: inc,
-      categories, materials, lineCount, laborPct, labor, contingency, grand: Math.round(materials) + labor + contingency, notes,
+      categories, materials, lineCount, laborPct: materials ? labor / materials : 0, labor, laborParts: L.parts, laborUpper: upper, contingency, grand: Math.round(materials) + labor + contingency, notes,
       ai: ai ? { summary: ai.summary || '', assumptions: ai.assumptions || [], tips: ai.tips || [], model: opts.aiModel || '' } : null
     };
   }
@@ -518,5 +583,5 @@
     } finally { clearTimeout(timer); }
   }
 
-  global.Estimator = { generate, ask, detectType, detectSmall, areaFromPrompt, dimsFromPrompt, TYPES, INCLUDE_DEFAULTS, SCOPE_KEYS };
+  global.Estimator = { generate, ask, laborOf, detectType, detectSmall, areaFromPrompt, dimsFromPrompt, TYPES, INCLUDE_DEFAULTS, SCOPE_KEYS, LABOR };
 })(window);

@@ -1008,18 +1008,13 @@
       const load = {}; Orders.all().filter(o => o.status !== 'cancelled' && o.schedule && o.schedule.date === date).forEach(o => { load[o.schedule.slot] = (load[o.schedule.slot] || 0) + 1; });
       return load;
     },
+    /* full only when real orders fill it: a day is full when every window is, a window when it holds MAX_PER_SLOT deliveries */
     isDateFull(date) {
-      // Demo: some dates are marked fully booked deterministically, plus real capacity
-      const d = new Date(date + 'T00:00:00');
-      const seedFull = (d.getDate() * 7 + d.getMonth() * 3) % 11 === 0;
       const load = Orders.slotLoad(date);
-      return seedFull || TIME_SLOTS.every(s => (load[s] || 0) >= MAX_PER_SLOT);
+      return TIME_SLOTS.every(s => (load[s] || 0) >= MAX_PER_SLOT);
     },
     isSlotFull(date, slot) {
-      const d = new Date(date + 'T00:00:00');
-      const idx = TIME_SLOTS.indexOf(slot);
-      const seedFull = (d.getDate() + idx * 3) % 7 === 0;
-      return seedFull || (Orders.slotLoad(date)[slot] || 0) >= MAX_PER_SLOT;
+      return (Orders.slotLoad(date)[slot] || 0) >= MAX_PER_SLOT;
     },
     /* Returns a Promise. Online, the database numbers the order, checks prices, totals and stock, and takes the stock. */
     async place(data) {
@@ -1123,11 +1118,34 @@
     all: () => read(K.tx, []),
     save: t => write(K.tx, t),
     nextRef() { const nums = Sales.all().map(t => +t.ref.split('-')[1] || 0); return 'TXN-' + (Math.max(1000, ...nums) + 1); },
-    record(tx) {
-      const all = Sales.all(); tx.ref = Sales.nextRef(); tx.at = new Date().toISOString();
-      all.push(tx); Sales.save(all);
-      tx.items.forEach(i => ONLINE ? shownStock(i.id, -i.qty) : Catalog.adjustStock(i.id, -i.qty, 'POS sale ' + tx.ref, tx.cashier));
-      return tx;
+    /* A POS sale. Online it counts only once the database has it (the database lowers the stock itself),
+       so the till never prints a receipt for a sale that wasn't saved. Returns { ok: true, tx } or { ok: false, msg }. */
+    async record(tx) {
+      tx.at = new Date().toISOString();
+      if (!ONLINE) {
+        const all = Sales.all(); tx.ref = Sales.nextRef();
+        all.push(tx); Sales.save(all);
+        tx.items.forEach(i => Catalog.adjustStock(i.id, -i.qty, 'POS sale ' + tx.ref, tx.cashier));
+        return { ok: true, tx };
+      }
+      await queue; // earlier saves reach the database first
+      pending++;
+      try {
+        tx.ref = Sales.nextRef();
+        for (let tries = 0; ; tries++) {
+          try { await api(TABLES[K.tx].table, { method: 'POST', body: [toRow(TABLES[K.tx], tx)], prefer: 'return=minimal' }); break; }
+          catch (e) { // another till took this number a moment ago: use the next one
+            if (e.code === '23505' && /_pkey/.test(e.message) && tries < 5) { tx.ref = 'TXN-' + ((+tx.ref.split('-')[1] || 1000) + 1); continue; }
+            throw e;
+          }
+        }
+      } catch (e) {
+        return { ok: false, msg: e instanceof TypeError ? 'Could not reach the store database. Check the connection, then try again.'
+          : e.code === '23505' && /_pkey/.test(e.message) ? 'Other tills were saving sales at the same moment. Try again.' : e.message };
+      } finally { pending--; }
+      keepLocal(K.tx, [...Sales.all().filter(x => x.ref !== tx.ref), tx]);
+      tx.items.forEach(i => shownStock(i.id, -i.qty));
+      return { ok: true, tx };
     },
     held: () => read(K.held, []),
     saveHeld: h => write(K.held, h)

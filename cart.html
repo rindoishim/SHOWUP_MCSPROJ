@@ -112,6 +112,12 @@
 .terms{display:flex;gap:12px;align-items:flex-start;font-size:15px;color:var(--ink-2);line-height:1.55}
 .terms input{width:19px;height:19px;margin-top:2px;flex-shrink:0}
 .terms a{color:var(--ink);font-weight:500}
+/* how many details still need fixing, beside Place order; or why the order didn't go through */
+#co-foot{flex-wrap:wrap;align-items:center}
+.foot-err{margin:0 auto 0 0;font-size:14px;font-weight:500;line-height:1.4;color:var(--danger)}
+.foot-err:empty{display:none}
+#co-form .err-msg{margin-top:6px}
+#co-form .field .err-msg{margin-top:0}
 .co-sum{background:var(--sunken);border-radius:var(--r-md);padding:14px 16px;margin-bottom:18px;font-size:15px}
 .co-sum div{display:flex;justify-content:space-between;padding:3px 0;font-variant-numeric:tabular-nums}
 #co-sub:empty{display:none}
@@ -193,7 +199,6 @@
     <div class="modal-head"><div><div class="modal-title" id="co-title">Checkout</div><div class="modal-sub" id="co-sub"></div></div><button class="modal-x" id="co-x" aria-label="Close">✕</button></div>
     <div class="modal-body">
       <div id="co-form">
-        <div class="alert error" id="co-alert" role="alert"></div>
         <div class="sec"><h3 class="sec-t">Your details</h3>
           <div class="grid-2">
             <div class="field"><label class="label" for="co-name">Full name</label><input class="input" id="co-name" autocomplete="name"/></div>
@@ -244,7 +249,7 @@
       </div>
       <div id="co-done" style="display:none"></div>
     </div>
-    <div class="modal-foot" id="co-foot"><button class="btn btn-outline" id="co-cancel">Cancel</button><button class="btn btn-accent" id="place">Place order</button></div>
+    <div class="modal-foot" id="co-foot"><p class="foot-err" id="co-err" role="alert"></p><button class="btn btn-outline" id="co-cancel">Cancel</button><button class="btn btn-accent" id="place">Place order</button></div>
   </div>
 </div>
 
@@ -413,7 +418,7 @@ VH.ready.then(function(){
     $('lg-full').style.display = pickup() ? 'none' : ''; // pickup days are never fully booked
     $('co-name').value = Auth.fullName(user); $('co-phone').value = user.contact||''; $('co-email').value = user.email||'';
     $('co-addr').value = user.address||''; $('co-city').value = user.city||''; $('co-prov').value = user.province||'';
-    $('co-alert').classList.remove('show'); $('co-terms').checked=false;
+    UI.fieldErrors($('co-form'), [], $('co-err')); $('co-err').textContent=''; $('co-terms').checked=false;
     /* materials from Estimate AI: the estimate summary and your notes for our staff go in the order notes (staff see them with the order) */
     const est = sessionStorage.getItem('vh_est_note'); if(est && !$('co-notes').value.trim()) $('co-notes').value = est;
     selDate=null; selSlot=null; $('slots').style.display='none'; $('sched').classList.remove('show');
@@ -504,31 +509,32 @@ VH.ready.then(function(){
   }
 
   $('place').onclick = e=>UI.busy(e.currentTarget, placeOrder, 600);
+  /* every problem shows under its own field at once, and the line beside Place order counts what's left */
   async function placeOrder(){
-    const al = $('co-alert'); const fail = (m,el)=>{ al.textContent=m; al.classList.add('show'); if(el){ el.classList.add('error'); el.focus(); } else al.scrollIntoView({behavior:'smooth',block:'center'}); };
-    al.classList.remove('show');
+    const form = $('co-form'), foot = $('co-err');
     const name=$('co-name').value.trim(), phone=$('co-phone').value.replace(/[\s-]/g,''), email=$('co-email').value.trim(), addr=$('co-addr').value.trim(), city=$('co-city').value.trim(), prov=$('co-prov').value.trim();
-    document.querySelectorAll('#co-form .input').forEach(i=>i.classList.remove('error'));
-    if(!name) return fail('Please enter your full name.', $('co-name'));
-    if(!/^(09|\+639)\d{9}$/.test(phone)) return fail('Enter a valid PH mobile number (09XXXXXXXXX).', $('co-phone'));
-    if(!/^\S+@\S+\.\S+$/.test(email)) return fail('Enter a valid email address.', $('co-email'));
-    if(!pickup() && !addr) return fail('Enter your street address.', $('co-addr'));
-    if(!pickup() && !city) return fail('Enter your city or municipality.', $('co-city'));
-    if(!selDate) return fail('Choose a date on the calendar.');
-    if(!selSlot) return fail('Choose a time window.');
+    const errs = [], bad = (id, msg) => errs.push({ input: $(id), msg });
+    if(!name) bad('co-name', 'Please enter your full name.');
+    if(!/^(09|\+639)\d{9}$/.test(phone)) bad('co-phone', 'Enter a valid PH mobile number (09XXXXXXXXX).');
+    if(!/^\S+@\S+\.\S+$/.test(email)) bad('co-email', 'Enter a valid email address.');
+    if(!pickup() && !addr) bad('co-addr', 'Enter your street address.');
+    if(!pickup() && !city) bad('co-city', 'Enter your city or municipality.');
+    if(!selDate) errs.push({ after: $('cal'), msg: 'Choose a date on the calendar.', focus: $('cal').querySelector('[data-date]') || $('cal-next'), watch: $('cal') });
+    else if(!selSlot) errs.push({ after: $('slots'), msg: 'Choose a time window.', focus: $('slots').querySelector('[data-slot]:not(:disabled)'), watch: $('slots') });
     const payRef = $('pay-ref').value.replace(/[\s-]/g,'').toUpperCase();
     if(pay!=='cod' && !online){
-      if(!payRef) return fail('Enter the reference no. from your '+PAY_LABEL[pay]+' receipt.', $('pay-ref'));
-      if(pay==='gcash' && !/^\d{13}$/.test(payRef)) return fail('GCash reference numbers have 13 digits.', $('pay-ref'));
-      if(pay==='maya' && !/^[A-Z0-9]{6,20}$/.test(payRef)) return fail('Check the reference no. on your Maya receipt.', $('pay-ref'));
-      if(Orders.all().some(x=>x.payRef===payRef && x.status!=='cancelled')) return fail('This reference no. was already used on another order.', $('pay-ref'));
+      if(!payRef) bad('pay-ref', 'Enter the reference no. from your '+PAY_LABEL[pay]+' receipt.');
+      else if(pay==='gcash' && !/^\d{13}$/.test(payRef)) bad('pay-ref', 'GCash reference numbers have 13 digits.');
+      else if(pay==='maya' && !/^[A-Z0-9]{6,20}$/.test(payRef)) bad('pay-ref', 'Check the reference no. on your Maya receipt.');
+      else if(Orders.all().some(x=>x.payRef===payRef && x.status!=='cancelled')) bad('pay-ref', 'This reference no. was already used on another order.');
     }
-    if(!$('co-terms').checked) return fail('Please agree to the Terms & Conditions and the Return & Replacement Policy.');
+    if(!$('co-terms').checked) errs.push({ input: $('co-terms'), after: $('co-terms').closest('label'), msg: 'Please agree to the Terms & Conditions and the Return & Replacement Policy.' });
+    if(UI.fieldErrors(form, errs, foot)) return;
     const user = Auth.current();
     const r = await Orders.place({ name, phone, email, method, address:[addr,city,prov].filter(Boolean).join(', '), notes:$('co-notes').value.trim(),
       pay: pay==='cod' && pickup() ? 'cop' : pay, payRef: pay!=='cod' && !online ? payRef : null, proof, promoCode:promo, schedule:{date:selDate, slot:selSlot},
       awaitPayMinutes: pay!=='cod' && online ? Pay.minutes() : 0 });
-    if(!r.ok) return fail(r.msg);
+    if(!r.ok){ if(/reference no/i.test(r.msg)) UI.fieldErrors(form, [{ input: $('pay-ref'), msg: r.msg }], foot); else foot.textContent = r.msg; return; }
     if(r.order.status==='unpaid'){ if(!pickup() && !user.address) Auth.update(user.id,{address:addr,city,province:prov}); sessionStorage.removeItem('vh_promo'); promo=''; sessionStorage.removeItem('vh_est_note'); $('co-notes').value=''; return goPay(r.order); }
     if(!pickup() && !user.address) Auth.update(user.id,{address:addr,city,province:prov});
     sessionStorage.removeItem('vh_promo'); promo=''; sessionStorage.removeItem('vh_est_note'); $('co-notes').value='';

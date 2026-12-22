@@ -134,8 +134,8 @@ body{background:var(--ground)}
         <div class="field"><label class="label" for="r-pw">Password</label><div class="pw"><input class="input" id="r-pw" type="password" autocomplete="new-password" aria-describedby="pw-lbl"/><button type="button" data-eye="r-pw" aria-label="Show password"><svg class="eye-on" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.6 5.1A9.6 9.6 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.6 3.4M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></svg></button></div>
           <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="pw-lbl" id="pw-lbl">At least 8 characters. A number and a symbol make it stronger.</div></div>
         <div class="field"><label class="label" for="r-pw2">Confirm password</label><div class="pw"><input class="input" id="r-pw2" type="password" autocomplete="new-password"/><button type="button" data-eye="r-pw2" aria-label="Show password"><svg class="eye-on" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.6 5.1A9.6 9.6 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.6 3.4M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></svg></button></div></div>
-        <label class="check" style="margin-bottom:20px"><input type="checkbox" id="r-terms"/><span>I agree to the <a href="about.html#terms" target="_blank" rel="noopener">Terms & Conditions</a> and <a href="about.html#policy" target="_blank" rel="noopener">Return & Replacement Policy</a>.</span></label>
-        <button class="btn btn-primary btn-block" id="r-btn">Create account</button>
+        <label class="check"><input type="checkbox" id="r-terms"/><span>I agree to the <a href="about.html#terms" target="_blank" rel="noopener">Terms & Conditions</a> and <a href="about.html#policy" target="_blank" rel="noopener">Return & Replacement Policy</a>.</span></label>
+        <button class="btn btn-primary btn-block" id="r-btn" style="margin-top:20px">Create account</button>
         <p class="switch">Already have an account? <button type="button" class="link-btn" data-go="login">Sign in</button></p>
       </form>
     </div>
@@ -173,7 +173,7 @@ VH.ready.then(function(){
   if(already){ alertMsg('You are signed in as '+Auth.fullName(already)+'. Taking you in…','success'); go(already); }
 
   function alertMsg(m,type){ const a=$('alert'); a.textContent=m; a.className='alert show '+(type||'error'); }
-  function clear(){ $('alert').className='alert'; document.querySelectorAll('.input').forEach(i=>i.classList.remove('error')); }
+  function clear(){ $('alert').className='alert'; UI.clearErrors($('f-login')); UI.clearErrors($('f-reg')); document.querySelectorAll('.input').forEach(i=>i.classList.remove('error')); }
   /* one form at a time; the link at the bottom of each form switches to the other */
   function tab(t, quiet){ clear(); $('f-login').style.display=t==='login'?'block':'none'; $('f-reg').style.display=t==='reg'?'block':'none';
     document.title=(t==='reg'?'Create account':'Sign in')+' | Vreymar Hardware';
@@ -258,8 +258,10 @@ VH.ready.then(function(){
   $('f-login').onsubmit = e=>{
     e.preventDefault(); clear();
     const id=$('l-id').value.trim(), pw=$('l-pw').value;
-    if(!id){ $('l-id').classList.add('error'); $('l-id').focus(); return alertMsg('Enter your email or username.'); }
-    if(!pw){ $('l-pw').classList.add('error'); $('l-pw').focus(); return alertMsg('Enter your password.'); }
+    const errs = [];
+    if(!id) errs.push({ input: $('l-id'), msg: 'Enter your email or username.' });
+    if(!pw) errs.push({ input: $('l-pw'), msg: 'Enter your password.' });
+    if(UI.fieldErrors($('f-login'), errs)) return;
     const btn=$('l-btn'); loading(btn, true);
     // the database checks the password (see vh_login in supabase/schema.sql)
     Auth.login(id, pw, $('l-rem').checked).then(r=>{
@@ -281,17 +283,19 @@ VH.ready.then(function(){
   $('f-reg').onsubmit = async e=>{
     e.preventDefault(); clear();
     const d = {first:$('r-first').value.trim(), last:$('r-last').value.trim(), email:$('r-email').value.trim(), contact:$('r-phone').value.replace(/[\s-]/g,''), password:$('r-pw').value};
-    const bad = (id,m)=>{ $(id).classList.add('error'); $(id).focus(); alertMsg(m); };
-    if(!d.first) return bad('r-first','Enter your first name.');
-    if(!d.last) return bad('r-last','Enter your last name.');
-    if(!/^\S+@\S+\.\S+$/.test(d.email)) return bad('r-email','Enter a valid email address.');
-    if(!/^(09|\+639)\d{9}$/.test(d.contact)) return bad('r-phone','Enter a valid PH mobile number (09XXXXXXXXX).');
-    if(d.password.length<8) return bad('r-pw','Password must be at least 8 characters.');
-    if(d.password!==$('r-pw2').value) return bad('r-pw2','Passwords do not match.');
-    if(!$('r-terms').checked){ $('r-terms').focus(); return alertMsg('Please agree to the Terms & Conditions and the Return & Replacement Policy.'); }
+    /* every problem under its own field at once, the first one focused */
+    const errs = [], bad = (id,m)=>errs.push({ input: $(id), msg: m });
+    if(!d.first) bad('r-first','Enter your first name.');
+    if(!d.last) bad('r-last','Enter your last name.');
+    if(!/^\S+@\S+\.\S+$/.test(d.email)) bad('r-email','Enter a valid email address.');
+    if(!/^(09|\+639)\d{9}$/.test(d.contact)) bad('r-phone','Enter a valid PH mobile number (09XXXXXXXXX).');
+    if(d.password.length<8) bad('r-pw','Password must be at least 8 characters.');
+    else if(d.password!==$('r-pw2').value) bad('r-pw2','Passwords do not match.');
+    if(!$('r-terms').checked) errs.push({ input: $('r-terms'), after: $('r-terms').closest('label'), msg: 'Please agree to the Terms & Conditions and the Return & Replacement Policy.' });
+    if(UI.fieldErrors($('f-reg'), errs)) return;
     const btn=$('r-btn'); loading(btn, true);
     const r = await Auth.register(d, false);
-    if(!r.ok){ loading(btn, false); return bad('r-email', r.msg); }
+    if(!r.ok){ loading(btn, false); if(/email/i.test(r.msg)) UI.fieldErrors($('f-reg'), [{ input: $('r-email'), msg: r.msg }]); else alertMsg(r.msg); return; }
     const li = r.signedIn ? r : await Auth.login(d.email, d.password, false); // online, signing up also signs you in
     loading(btn, false);
     if(!li.ok) return alertMsg('Your account could not be saved: '+li.msg);

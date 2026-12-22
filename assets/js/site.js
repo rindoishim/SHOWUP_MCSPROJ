@@ -288,7 +288,55 @@
   const domReady = new Promise(r => document.readyState !== 'loading' ? r() : document.addEventListener('DOMContentLoaded', r));
   Promise.all([VH.ready, domReady]).then(() => setTimeout(reveal, 0));
 
-  window.UI = { toast, openModal, closeModal, productCard, addToCart, popAdded, busy, flash, stars, tint, syncBadge, ICONS, tileOf, photoOf, fadeRow, setTheme, ICON };
+  /* Form errors, each under its own field and all at once; the first one gets the focus, scrolled into view.
+     errs: [{ input, msg, after, focus, watch }]
+       input  the control that's wrong: red border, aria-invalid, and the message is read out with it
+       after  where the message goes (default: right after the input, or after its password box)
+       focus  what gets the focus (default: input)   watch  what clears the message once used (default: input)
+     summary (optional): an element near the submit button that says how many are left.
+     Returns the number of errors. */
+  const errSummary = new WeakMap();
+  function describe(el, id, on) {
+    const ids = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(x => x && x !== id);
+    if (on) ids.push(id);
+    if (ids.length) el.setAttribute('aria-describedby', ids.join(' ')); else el.removeAttribute('aria-describedby');
+  }
+  function recount(scope) {
+    const s = errSummary.get(scope); if (!s) return;
+    const n = scope.querySelectorAll('.err-msg[data-err]').length;
+    s.textContent = !n ? '' : n === 1 ? 'One detail needs fixing. It\u2019s marked above.' : n + ' details need fixing. They\u2019re marked above.';
+  }
+  function clearOne(m, inp) {
+    if (!m.isConnected) return; // already cleared, or replaced by a newer check
+    m.remove();
+    if (inp) { inp.classList.remove('error'); inp.removeAttribute('aria-invalid'); describe(inp, m.id, false); }
+  }
+  function clearErrors(scope) {
+    scope.querySelectorAll('.err-msg[data-err]').forEach(m => clearOne(m, scope.querySelector('[aria-describedby~="' + m.id + '"]')));
+    recount(scope);
+  }
+  function fieldErrors(scope, errs, summary) {
+    if (summary) errSummary.set(scope, summary);
+    clearErrors(scope);
+    errs.forEach((e, i) => {
+      const inp = e.input, after = e.after || (inp && (inp.closest('.pw') || inp)); if (!after) return;
+      const m = document.createElement('p');
+      m.className = 'err-msg show'; m.dataset.err = ''; m.id = (inp && inp.id ? inp.id : (scope.id || 'form') + '-' + i) + '-err';
+      m.textContent = e.msg;
+      after.insertAdjacentElement('afterend', m);
+      if (inp) { inp.classList.add('error'); inp.setAttribute('aria-invalid', 'true'); describe(inp, m.id, true); }
+      const w = e.watch || inp; if (!w) return;
+      const off = () => { clearOne(m, inp); recount(scope); };
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(w.tagName)) { w.addEventListener('input', off, { once: true }); w.addEventListener('change', off, { once: true }); }
+      else w.addEventListener('click', off, { once: true });
+    });
+    recount(scope);
+    const f = errs.length && (errs[0].focus || errs[0].input);
+    if (f) { f.focus({ preventScroll: true }); f.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+    return errs.length;
+  }
+
+  window.UI = { toast, openModal, closeModal, productCard, addToCart, popAdded, busy, flash, stars, tint, syncBadge, ICONS, tileOf, photoOf, fadeRow, setTheme, ICON, fieldErrors, clearErrors };
 })();
 
 /* The live site's free Netlify plan pins a badge to the bottom right of every page: html.nf-badge lets site.css

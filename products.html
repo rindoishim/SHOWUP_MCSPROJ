@@ -222,15 +222,34 @@ VH.ready.then(function(){
       cats.map(c=>`<button class="chk${S.cat===c.id?' on':''}" data-c="${c.id}" aria-pressed="${S.cat===c.id}"><span><span class="box"></span>${esc(c.name)}</span><span class="cnt">${prods.filter(p=>p.catId===c.id).length}</span></button>`).join('');
   }
 
+  /* words the catalog spells another way: Filipino names and trade terms ("semento" finds cement, "chb" hollow blocks) */
+  const ALIAS = {
+    semento:'cement', simento:'cement', pako:'nail', turnilyo:'screw', tornilyo:'screw', tubo:'pipe', yero:'corrugated|roofing',
+    chb:'hollow block', hollowblock:'hollow block', rebar:'deformed bar', bakal:'deformed bar', kahoy:'lumber|plywood', tabla:'lumber|plywood',
+    plyboard:'plywood', pintura:'paint|enamel|primer', bisagra:'hinge', gripo:'faucet', lababo:'sink', inidoro:'toilet', kubeta:'toilet',
+    kable:'wire|cord', kawad:'wire', alambre:'wire', bombilya:'bulb', ilaw:'bulb|downlight', buhangin:'sand', graba:'gravel', baldosa:'tile',
+    martilyo:'hammer', lagari:'saw', barena:'drill', kandado:'padlock', seradura:'lock|knob', pinto:'door', bubong:'roof', kisame:'gypsum|furring',
+    pandikit:'glue|adhesive|epoxy', balbula:'valve', liyabe:'wrench', guwantes:'glove', barnis:'varnish', saksakan:'outlet', dutsa:'shower'
+  };
+  const STOP = new Set(['mga','ng','na','sa','ang','para','the','a','an','for','of','and']);
+  /* what one search word can match: the word, its singular ("screws", "switches", "supplies") and the names above */
+  function forms(w){
+    const out = new Set([w]);
+    if(w.length > 3 && /s$/.test(w) && !/ss$/.test(w)){ out.add(w.slice(0,-1)); out.add(/ies$/.test(w) ? w.slice(0,-3)+'y' : /(ch|sh|x|z|ss)es$/.test(w) ? w.slice(0,-2) : w.slice(0,-1)); }
+    [...out].forEach(f=>{ if(ALIAS[f]) ALIAS[f].split('|').forEach(a=>out.add(a)); });
+    return [...out];
+  }
   function filtered(){
     /* every word must appear, in any order ("pvc pipe" finds "PVC Sanitary Pipe"), and "2x4" finds "2×4" */
     const norm = t => String(t).toLowerCase().replace(/×/g,'x').replace(/[“”″]/g,'"');
-    const words = norm(S.q).split(/\s+/).filter(Boolean);
+    let words = norm(S.q).split(/\s+/).filter(Boolean);
+    if(words.some(w=>!STOP.has(w))) words = words.filter(w=>!STOP.has(w)); // "mga pako" is a search for nails
+    const alts = words.map(forms);
     let min = parseFloat(S.min), max = parseFloat(S.max);
     if(min > max) [min, max] = [max, min]; // a reversed range still means "between these two prices"
     let list = Catalog.products().filter(p=>{
       if(S.cat && p.catId!==S.cat) return false;
-      if(words.length){ const hay = norm([p.name,p.sku,p.brand,Catalog.category(p.catId).name].join(' ')); if(!words.every(w=>hay.includes(w))) return false; }
+      if(alts.length){ const hay = norm([p.name,p.sku,p.brand,Catalog.category(p.catId).name].join(' ')); if(!alts.every(a=>a.some(f=>hay.includes(f)))) return false; }
       if(!isNaN(min) && p.price<min) return false;
       if(!isNaN(max) && p.price>max) return false;
       const st = Catalog.stockStatus(p).key;

@@ -229,6 +229,7 @@ html .t-img img{mix-blend-mode:normal}
     <div class="cf-sum" id="cf-sum"></div>
     <div class="cf-total"><span>Total to collect</span><b id="cf-total"></b></div>
     <div class="cf-pay" id="cf-pay"></div>
+    <p class="field-err" id="cf-err" role="alert"></p>
   </div>
   <div class="modal-foot"><button class="btn btn-ghost" data-close="cf-modal">Back to sale</button><button class="btn btn-accent" id="sale-ok">Confirm and record sale</button></div>
 </div></div>
@@ -440,21 +441,29 @@ VH.ready.then(function(){
     $('cf-pay').innerHTML = pay==='cash'
       ? `<div><small>Cash received</small><b>${peso(tendered)}</b></div><div><small>Change to give</small><b>${peso(Math.max(0,tendered-t.total))}</b></div>`
       : `<div><small>Paid with</small><b>${PAY_LABEL[pay]}</b></div><div><small>Reference no.</small><b>${esc(ref)}</b></div>`;
+    $('cf-err').textContent = ''; $('sale-ok').textContent = 'Confirm and record sale';
     Admin.openModal('cf-modal'); setTimeout(()=>$('sale-ok').focus(), 60);
   };
   let pending = null;
-  $('sale-ok').onclick = e=>{ const btn = e.currentTarget; if(!pending || btn.classList.contains('is-loading')) return;
+  $('sale-ok').onclick = async e=>{ const btn = e.currentTarget; if(!pending || btn.classList.contains('is-loading')) return;
     const { t, tendered, ref } = pending;
-    btn.classList.add('is-loading'); setTimeout(()=>{ btn.classList.remove('is-loading'); pending = null;
-    const tx = Sales.record({ customer:$('cust').value.trim()||'Walk-in', items:t.lines.map(l=>({id:l.id,sku:l.sku,name:l.name,unit:l.unit,price:l.price,qty:l.qty,line:l.line})),
-      subtotal:t.sub, discPct:t.pct, discount:t.disc, vat:t.vat, total:t.total, payMethod:pay, tendered, payRef:ref, cashier });
+    btn.classList.add('is-loading'); btn.setAttribute('aria-busy','true'); $('cf-err').textContent = '';
+    /* the receipt appears only once the database has the sale */
+    const [r] = await Promise.all([Sales.record({ customer:$('cust').value.trim()||'Walk-in', items:t.lines.map(l=>({id:l.id,sku:l.sku,name:l.name,unit:l.unit,price:l.price,qty:l.qty,line:l.line})),
+      subtotal:t.sub, discPct:t.pct, discount:t.disc, vat:t.vat, total:t.total, payMethod:pay, tendered, payRef:ref, cashier }), new Promise(res=>setTimeout(res, 450))]);
+    btn.classList.remove('is-loading'); btn.removeAttribute('aria-busy');
+    if(!r.ok){ // keep the sale on screen so the cashier can try again; nothing was recorded
+      const msg = r.msg+' The sale was not recorded, and stock is unchanged.';
+      if($('cf-modal').classList.contains('open')){ $('cf-err').textContent = msg; btn.textContent = 'Try again'; btn.focus(); } else Admin.toast(msg,'danger');
+      return;
+    }
+    pending = null; const tx = r.tx;
     // closing the receipt hands focus back to the product search, ready for the next scan
     Admin.closeModal('cf-modal'); $('q').focus(); showReceipt(tx); reset(); todayChips();
     // the sale has lowered stock: say so, and pulse the new counts on the tiles that were sold
     const lowNow = tx.items.map(i=>Catalog.product(i.id)).filter(p=>p && p.stock<=p.threshold);
     Admin.toast('Sale recorded: '+tx.ref+'. Stock lowered for '+tx.items.length+' item'+(tx.items.length>1?'s':'')+(lowNow.length?'; '+lowNow.length+' now at or below reorder level.':'.'), lowNow.length?'warn':'success');
     tx.items.forEach(i=>{ const s=$('tiles').querySelector(`[data-stk="${i.id}"]`); if(s){ s.classList.add('just-down'); s.title='Was '+(Catalog.product(i.id).stock+i.qty)+' before '+tx.ref; } });
-    }, 450);
   };
 
   function receiptHtml(tx){

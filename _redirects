@@ -1,0 +1,9 @@
+# Netlify publishes this whole folder. These files belong to the project, not to the website
+# (the database scripts list every product's cost), so their addresses show "Page not found".
+/supabase/*        /404.html  404!
+/README.md         /404.html  404!
+/CLAUDE.md         /404.html  404!
+/DESIGN.md         /404.html  404!
+/PRODUCT.md        /404.html  404!
+/NEW-MATERIALS.md  /404.html  404!
+/serve.ps1         /404.html  404!

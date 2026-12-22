@@ -64,7 +64,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:var(--r-xs)}
 ::selection{background:var(--accent);color:var(--on-accent)}
 svg [stroke]:not([stroke="none"]){stroke-width:var(--stroke)}
-.btn{--stroke:2}
+.btn{--stroke:2;-webkit-user-select:none;user-select:none}
 h1,h2,.card-title,.modal-title{text-wrap:balance;letter-spacing:-.02em}
 
 /* ── SIDEBAR: on the ground, nav rows as 12px pills inside an 8px gutter ── */

@@ -250,6 +250,7 @@ h1 svg,h2 svg,h3 svg{--stroke:2.25}
 .hint{font-size:14px;color:var(--muted)}
 .err-msg{font-size:14px;color:var(--danger);font-weight:500;display:none}
 .err-msg.show{display:block}
+.check + .err-msg,.terms + .err-msg{margin-top:4px}
 .alert{padding:12px 16px;border-radius:var(--r-md);font-size:15px;font-weight:500;margin-bottom:16px;display:none;align-items:center;gap:10px}
 .alert.show{display:flex}
 .alert.error{background:var(--danger-tint);color:var(--danger)}

@@ -42,10 +42,14 @@
   /* Dialogs: opening one moves keyboard focus into it (a [data-autofocus] control, else the first field, else the close button);
      closing it hands focus back to whatever opened it */
   const openers = new Map(), onClose = new Map();
+  /* when each dialog opened: a click on the backdrop right after is the second click of a double-click
+     on the button that opened it, not a request to close */
+  const openedAt = new WeakMap();
+  const justOpened = m => Date.now() - (openedAt.get(m) || 0) < 400;
   function openModal(id) {
     const m = document.getElementById(id); if (m.classList.contains('open')) return;
     openers.set(m, document.activeElement);
-    m.classList.add('open');
+    m.classList.add('open'); openedAt.set(m, Date.now());
     const f = m.querySelector('[data-autofocus]') || m.querySelector('.modal-body input:not([type=hidden]):not(:disabled),.modal-body select:not(:disabled),.modal-body textarea:not(:disabled)') || m.querySelector('.modal-x');
     if (f) f.focus();
   }
@@ -69,7 +73,7 @@
     try { return document.querySelector(el.tagName.toLowerCase() + at.map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join('')); } catch (e) { return null; }
   }
   document.addEventListener('click', e => {
-    if (e.target.classList && e.target.classList.contains('modal-overlay')) closeModal(e.target);
+    if (e.target.classList && e.target.classList.contains('modal-overlay') && !justOpened(e.target)) closeModal(e.target);
     const c = e.target.closest && e.target.closest('[data-close]'); if (c) closeModal(c.dataset.close);
   });
   document.addEventListener('keydown', e => {
@@ -112,11 +116,11 @@
       m.querySelector('#cf-no').style.display = info ? 'none' : '';
       const ok = m.querySelector('#cf-ok'); ok.textContent = okLabel || 'Confirm'; ok.className = 'btn ' + (danger ? 'btn-danger' : 'btn-primary');
       const done = v => { onClose.delete(m); closeModal(m); res(v); };
-      ok.onclick = () => done(true); m.querySelector('#cf-no').onclick = () => done(false);
+      ok.onclick = () => { if (!justOpened(m)) done(true); }; m.querySelector('#cf-no').onclick = () => done(false); // a double-click can't confirm by itself
       onClose.set(m, () => res(false)); // Escape or a click outside counts as Cancel
       openers.set(m, document.activeElement);
       // a destructive action starts on Cancel, so a stray Enter (or a scanner's) can't delete or clear anything
-      m.classList.add('open'); (danger && !info ? m.querySelector('#cf-no') : ok).focus();
+      m.classList.add('open'); openedAt.set(m, Date.now()); (danger && !info ? m.querySelector('#cf-no') : ok).focus();
     });
   }
 

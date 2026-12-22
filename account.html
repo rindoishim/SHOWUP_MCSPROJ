@@ -403,13 +403,18 @@ VH.ready.then(function(){
   }
   const al = (id,m,t)=>{ const a=$(id); a.textContent=m; a.className='alert show '+t; };
   $('pf-save').onclick = e=>UI.busy(e.currentTarget, saveProfile, 1);
+  /* problems show under their own fields; "Saved" is a toast, so it shows wherever you are on the page */
+  const pfScope = $('pf-save').closest('.card-body'), pwScope = $('pw-save').closest('.card-body');
   async function saveProfile(){
     const email=$('pf-email').value.trim().toLowerCase(), phone=$('pf-phone').value.replace(/[\s-]/g,'');
     $('pf-alert').className='alert';
-    if(!$('pf-first').value.trim()||!$('pf-last').value.trim()) return al('pf-alert','First and last name are required.','error');
-    if(!/^\S+@\S+\.\S+$/.test(email)) return al('pf-alert','Enter a valid email.','error');
-    if(Auth.users().some(u=>u.id!==user.id && u.email.toLowerCase()===email)) return al('pf-alert','That email is used by another account.','error');
-    if(phone && !/^(09|\+639)\d{9}$/.test(phone)) return al('pf-alert','Enter a valid PH mobile number.','error');
+    const errs = [], bad = (id, msg) => errs.push({ input: $(id), msg });
+    if(!$('pf-first').value.trim()) bad('pf-first','Enter your first name.');
+    if(!$('pf-last').value.trim()) bad('pf-last','Enter your last name.');
+    if(!/^\S+@\S+\.\S+$/.test(email)) bad('pf-email','Enter a valid email.');
+    else if(Auth.users().some(u=>u.id!==user.id && u.email.toLowerCase()===email)) bad('pf-email','That email is used by another account.');
+    if(phone && !/^(09|\+639)\d{9}$/.test(phone)) bad('pf-phone','Enter a valid PH mobile number.');
+    if(UI.fieldErrors(pfScope, errs)) return;
     const patch = {first:$('pf-first').value.trim(),last:$('pf-last').value.trim(),email,contact:phone,address:$('pf-addr').value.trim(),city:$('pf-city').value.trim(),province:$('pf-prov').value.trim()};
     const before = {}; Object.keys(patch).forEach(k=>before[k]=user[k]);
     /* say "Saved" only once the database took it: another account may already use that email
@@ -418,18 +423,25 @@ VH.ready.then(function(){
     document.addEventListener('vh:dberror', onErr);
     Auth.update(user.id, patch);
     try{ await VH.flush(); } finally { document.removeEventListener('vh:dberror', onErr); }
-    if(err){ Auth.update(user.id, before); header(); return al('pf-alert', err, 'error'); } // keep what you typed so you can fix it
-    header(); fillProfile(); al('pf-alert','Saved.','success');
+    if(err){ // keep what you typed so you can fix it
+      Auth.update(user.id, before); header();
+      if(/email/i.test(err)) return UI.fieldErrors(pfScope, [{ input: $('pf-email'), msg: err }]);
+      al('pf-alert', err, 'error'); $('pf-alert').scrollIntoView({ block: 'center' }); return;
+    }
+    header(); fillProfile(); UI.toast('Profile saved.','success');
   }
   $('pw-save').onclick = async ()=>{
-    if(!$('pw-cur').value) return al('pw-alert','Enter your current password.','error');
-    if($('pw-new').value.length<8) return al('pw-alert','New password must be at least 8 characters.','error');
-    if($('pw-new').value!==$('pw-new2').value) return al('pw-alert','New passwords do not match.','error');
-    if($('pw-new').value===$('pw-cur').value) return al('pw-alert','Your new password must be different from your current one.','error');
+    $('pw-alert').className='alert';
+    const errs = [], bad = (id, msg) => errs.push({ input: $(id), msg });
+    if(!$('pw-cur').value) bad('pw-cur','Enter your current password.');
+    if($('pw-new').value.length<8) bad('pw-new','New password must be at least 8 characters.');
+    else if($('pw-new').value===$('pw-cur').value) bad('pw-new','Your new password must be different from your current one.');
+    else if($('pw-new').value!==$('pw-new2').value) bad('pw-new2','New passwords do not match.');
+    if(UI.fieldErrors(pwScope, errs)) return;
     const r = await Auth.changePassword(user.id, $('pw-cur').value, $('pw-new').value); // checked by the database
-    if(!r.ok) return al('pw-alert', r.msg, 'error');
+    if(!r.ok){ if(/current/i.test(r.msg)) return UI.fieldErrors(pwScope, [{ input: $('pw-cur'), msg: r.msg }]); al('pw-alert', r.msg, 'error'); $('pw-alert').scrollIntoView({ block: 'center' }); return; }
     ['pw-cur','pw-new','pw-new2'].forEach(i=>$(i).value='');
-    al('pw-alert','Password updated.','success');
+    UI.toast('Password updated.','success');
   };
 
   header(); fillProfile(); render();

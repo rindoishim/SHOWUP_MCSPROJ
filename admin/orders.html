@@ -187,7 +187,9 @@ VH.ready.then(function(){
   }
   $('lb-img').onclick = ()=>Admin.closeModal('lb');
 
-  function openOrder(ref){
+  /* justMoved: the order just moved on a step. The next step's button appears where the last one was,
+     so it waits a moment: the second click of a double-click can't move the order on again */
+  function openOrder(ref, justMoved){
     const o = Orders.get(ref); current = ref;
     $('om-t').textContent = 'Order '+o.ref; $('om-s').textContent = 'Placed '+fmtDateTime(o.placedAt);
     const cur = ORDER_FLOW.indexOf(o.status);
@@ -211,16 +213,27 @@ VH.ready.then(function(){
       <div class="tl">${o.status==='cancelled' ? o.history.map(h=>`<div class="done"><i>✓</i>${statusLabel(o,h.status)} <span class="muted">${fmtDateTime(h.at)}${h.by?' · '+esc(h.by):''}</span></div>`).join('') :
         ORDER_FLOW.map((s,i)=>{ const h=o.history.find(x=>x.status===s); return `<div class="${i<=cur?'done':''}"><i>${i<=cur?'✓':''}</i>${statusLabel(o,s)} <span class="muted">${h?fmtDateTime(h.at)+(h.by?' · '+esc(h.by):''):''}</span></div>`; }).join('')}</div>`;
     const z = $('om-body').querySelector('[data-zoom]'); if(z) z.onclick = ()=>zoomProof(o);
-    const nx = Orders.nextStatus(o.status);
+    const nx = Orders.nextStatus(o.status), pickup = o.method==='pickup';
+    const nextLabel = pickup&&o.status==='preparing' ? 'Mark ready for pickup' : o.status==='out' ? (pickup?'Mark picked up':'Mark delivered') : NEXT_LABEL[o.status];
     $('om-foot').innerHTML = (['pending','confirmed','preparing'].includes(o.status)?`<button class="btn btn-ghost" id="om-cancel" style="color:var(--danger);margin-right:auto">Cancel order</button>`:'') +
-      `<button class="btn btn-ghost" data-close="om">Close</button>` + (nx?`<button class="btn btn-primary" id="om-next">${o.method==='pickup'&&o.status==='preparing'?'Mark ready for pickup':NEXT_LABEL[o.status]}</button>`:'');
-    if(nx) $('om-next').onclick = ()=>{
+      `<button class="btn btn-ghost" data-close="om">Close</button>` + (nx?`<button class="btn btn-primary" id="om-next">${nextLabel}</button>`:'');
+    if(justMoved){
+      const a = document.activeElement; if(!a || a===document.body) $('om-foot').querySelector('[data-close]').focus(); // the button you pressed is gone
+      if(nx){ const b = $('om-next'); b.disabled = true; setTimeout(()=>{ b.disabled = false; }, 600); }
+    }
+    if(nx) $('om-next').onclick = async ()=>{
       if(o.status==='pending' && !['cod','cop'].includes(o.pay) && !o.proof && !o.payRef && !(o.payment&&o.payment.paid)) return Admin.toast('This cashless order has no payment screenshot or reference number yet.','warn');
-      Orders.setStatus(o.ref, nx, me); const after = Orders.get(o.ref); Admin.toast(o.ref+' → '+statusLabel(o,nx)+(nx==='delivered'&&after.receipt?' · receipt '+after.receipt:''),'success'); refresh(); openOrder(o.ref);
+      /* the last step can't be taken back: it issues the official receipt and counts the money as collected */
+      if(nx==='delivered'){
+        const cash = ['cod','cop'].includes(o.pay) && !(o.payment&&o.payment.paid);
+        const collect = !cash ? '' : pickup ? 'Collect '+peso(o.total)+' from the customer first. ' : 'Make sure the rider collected '+peso(o.total)+' from the customer. ';
+        if(!await Admin.confirm('Mark '+o.ref+(pickup?' as picked up?':' as delivered?'), collect+'This issues the official receipt and counts the sale as paid. It can\'t be undone.', pickup?'Mark picked up':'Mark delivered')) return;
+      }
+      Orders.setStatus(o.ref, nx, me); const after = Orders.get(o.ref); Admin.toast(o.ref+' → '+statusLabel(o,nx)+(nx==='delivered'&&after.receipt?' · receipt '+after.receipt:''),'success'); refresh(); openOrder(o.ref, true);
     };
     const c = $('om-cancel'); if(c) c.onclick = async ()=>{
       if(!await Admin.confirm('Cancel '+o.ref+'?','Reserved stock will be returned to inventory. Let the customer know about any refund.','Cancel order',true)) return;
-      Orders.setStatus(o.ref,'cancelled',me); Admin.toast(o.ref+' cancelled; stock restored.'); refresh(); openOrder(o.ref);
+      Orders.setStatus(o.ref,'cancelled',me); Admin.toast(o.ref+' cancelled; stock restored.'); refresh(); openOrder(o.ref, true);
     };
     Admin.openModal('om');
   }

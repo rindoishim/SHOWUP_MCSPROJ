@@ -172,6 +172,15 @@
 .pr b{font-weight:500;font-variant-numeric:tabular-nums}
 .pdiv{border:none;border-top:1px solid var(--line);margin:8px 0}
 .pnote{font-size:13px;color:var(--muted);line-height:1.6;margin-bottom:16px}
+/* labor by trade: one line that opens to show each trade's quantity and rate */
+.plab summary{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:6px 0;cursor:pointer;list-style:none;border-radius:4px}
+.plab summary::-webkit-details-marker{display:none}
+.plab summary span{color:var(--muted);display:inline-flex;align-items:center;gap:6px}
+.plab summary span::after{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg);transition:transform .2s cubic-bezier(.22,1,.36,1)}
+.plab[open] summary span::after{transform:translateY(1px) rotate(-135deg)}
+.plab summary b{font-weight:500;font-variant-numeric:tabular-nums}
+.plab .pr{padding:4px 0 4px 12px}
+.plab .pr small{display:block;font-size:12px;color:var(--muted)}
 .notes{background:var(--warn-tint);border-radius:var(--r-lg);padding:14px 18px;margin-bottom:8px;font-size:14px;color:var(--ink)}
 .notes li{margin-left:16px;margin-top:3px}
 /* how Estimate AI read the project: above the notes and the list */
@@ -392,7 +401,7 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
   <div class="container">
     <div class="strip">
       <div class="sc"><div class="sc-l">Materials</div><div class="sc-v" id="s-mat">₱0</div><div class="sc-s" id="s-lines">0 line items</div></div>
-      <div class="sc"><div class="sc-l">Labor (est.)</div><div class="sc-v" id="s-lab">₱0</div><div class="sc-s" id="s-labpct">20% of materials</div></div>
+      <div class="sc"><div class="sc-l">Labor (est.)</div><div class="sc-v" id="s-lab">₱0</div><div class="sc-s" id="s-labpct">priced per trade</div></div>
       <div class="sc"><div class="sc-l">Contingency</div><div class="sc-v" id="s-con">₱0</div><div class="sc-s">10% buffer</div></div>
       <div class="sc"><div class="sc-l">Project total</div><div class="sc-v" id="s-tot">₱0</div><div class="sc-s">materials + labor + contingency</div></div>
     </div>
@@ -403,8 +412,9 @@ html .upload{background-image:linear-gradient(var(--bp-line) 1px,transparent 1px
         <div class="panel-b">
           <div id="p-cats"></div><hr class="pdiv"/>
           <div class="pr"><span>Materials subtotal</span><b id="p-mat"></b></div>
+          <div id="p-lab"></div>
           <hr class="pdiv"/>
-          <p class="pnote">Material prices come from the live Vreymar catalog (VAT and delivery are added at checkout). Labor and contingency are estimates and vary by contractor. Estimates can be wrong, check quantities with your builder.</p>
+          <p class="pnote">Material prices come from the live Vreymar catalog (VAT and delivery are added at checkout). Labor uses typical Metro Manila labor-only rates for each trade, and contingency is 10%; both vary by contractor. Estimates can be wrong, check quantities with your builder.</p>
           <button class="btn btn-accent btn-block" id="add-all" style="margin-bottom:8px">Add all materials to cart</button>
           <button class="btn btn-outline btn-block" id="print" style="margin-bottom:8px">Print or save as PDF</button>
           <button class="btn btn-outline btn-block" id="restart">Start a new estimate</button>
@@ -488,10 +498,11 @@ VH.ready.then(function(){
       return;
     }
     if(!p){ $('detected').innerHTML=''; return; }
-    const t = Estimator.detectType(p, {}); const T = Estimator.TYPES[t];
-    $('detected').innerHTML = `Looks like: <b>${esc(sentence(T.title))}</b>`;
-    $('area-label').textContent = 'Total ' + T.areaLabel.toLowerCase();
-    $('area-hint').textContent = hintText(T.hint);
+    /* a job no standard list fits (a pathway, a gate repair) is one Estimate AI works out: don't call it a room */
+    const t = Estimator.detectType(p, {}, true); const T = Estimator.TYPES[t];
+    $('detected').innerHTML = T ? `Looks like: <b>${esc(sentence(T.title))}</b>` : 'Looks like: <b>a custom job</b>. Estimate AI works out what it needs from your description.';
+    $('area-label').textContent = T ? 'Total ' + T.areaLabel.toLowerCase() : 'Total area';
+    $('area-hint').textContent = T ? hintText(T.hint) : 'Length × width of the area you will work on, in meters';
     const a = Estimator.areaFromPrompt(p); if(a && sqmFrom!=='typed'){ $('sqm').value = a; sqmFrom = 'description'; } // a size the customer typed stays
     else if(sqmFrom==='description' || sqmFrom==='ai'){ $('sqm').value = 3; sqmFrom = 'default'; } // the size came from an earlier description, not this one
   }
@@ -509,14 +520,15 @@ VH.ready.then(function(){
     const p = $('prompt').value.trim(), on = p.length >= 8;
     let sp = {};
     if(mode==='small'){ const d = dims(), pd = Estimator.dimsFromPrompt(p); ['l','w','h'].forEach(k=>{ if(!(+$('d-'+k).value > 0) && pd[k] > 0) d[k] = pd[k]; }); if(pd.pieces > 1 && d.pieces===1) d.pieces = pd.pieces; sp = { small:true, dims:d }; }
-    const seen = new Set();
+    const seen = new Set(), custom = on && mode!=='small' && !Estimator.detectType(p, {}, true);
     document.querySelectorAll('.bud').forEach(b=>{
       const el = b.querySelector('.pr'); let txt = '';
-      if(on){ try{ const r = Estimator.generate({ prompt:p, sqm:$('sqm').value, budget:b.dataset.b, spec:sp }); if(r.grand > 0) txt = roundPeso(r.materials + r.labor) + ' – ' + roundPeso(r.grand); }catch(e){} }
+      if(on && !custom){ try{ const r = Estimator.generate({ prompt:p, sqm:$('sqm').value, budget:b.dataset.b, spec:sp }); if(r.grand > 0) txt = roundPeso(r.materials + r.labor) + ' – ' + roundPeso(r.grand); }catch(e){} }
       el.textContent = txt; if(txt) seen.add(txt);
     });
     /* some projects use the same materials at every budget (one paint line, for example): say so rather than leave it a puzzle */
     $('bud-sub').textContent = !on ? 'Describe your project above to see a rough price for each.'
+      : custom ? 'No rough price for a custom job. Estimate AI prices it when it makes your list.'
       : seen.size === 1 ? 'Rough total for this size, labor included. This kind of project uses the same materials at every budget.'
       : 'Rough totals for this size, labor included. The higher figure adds a 10% allowance, and your final list may differ.';
   }
@@ -829,7 +841,10 @@ VH.ready.then(function(){
   function recalc(){
     result.materials = 0; result.lineCount = 0;
     result.categories.forEach(c=>{ c.total = c.items.reduce((a,i)=>a+i.price*i.qty,0); result.materials += c.total; result.lineCount += c.items.length; c.items.forEach(i=>{ i.line=i.price*i.qty; i.short=i.qty>i.stock; }); });
-    result.labor = Math.round(result.materials*result.laborPct); result.contingency = Math.round(result.materials*0.10);
+    /* labor follows the list: a fixture, outlet or door set to 0 takes its labor with it, and so does a part set to 0 */
+    const L = result.small ? { labor: 0, parts: [] } : Estimator.laborOf(result.categories, result.laborUpper);
+    result.labor = L.labor; result.laborParts = L.parts; result.laborPct = result.materials ? result.labor/result.materials : 0;
+    result.contingency = Math.round(result.materials*0.10);
     result.grand = Math.round(result.materials)+result.labor+result.contingency;
   }
 
@@ -898,12 +913,14 @@ VH.ready.then(function(){
   function drawTotals(){
 
     $('s-mat').textContent = pesoShort(result.materials); $('s-lines').textContent = result.lineCount+' line item'+(result.lineCount!==1?'s':'');
-    $('s-lab').textContent = pesoShort(result.labor); $('s-labpct').textContent = Math.round(result.laborPct*100)+'% of materials';
+    $('s-lab').textContent = pesoShort(result.labor);
     $('s-con').textContent = pesoShort(result.contingency); $('s-tot').textContent = pesoShort(result.grand);
     $('p-cats').innerHTML = result.categories.map(c=>`<div class="pr"><span>${esc(sentence(c.label))}</span><b>${peso(c.total)}</b></div>`).join('');
     /* labor, contingency and the project total show once, in the strip; the panel splits the materials by category */
     $('p-mat').textContent = peso(result.materials);
-    $('s-labpct').textContent = result.laborPct ? Math.round(result.laborPct*100)+'% of materials' : 'not included, DIY';
+    $('s-labpct').textContent = result.small ? 'not included, DIY' : result.laborUpper ? 'per trade, upper floor' : 'priced per trade';
+    const lab = $('p-lab'), open = !!lab.querySelector('details[open]'), parts = result.laborParts || [];
+    lab.innerHTML = result.small || !result.labor ? '' : `<details class="plab"${open?' open':''}><summary><span>Labor by trade</span><b>${peso(result.labor)}</b></summary>${parts.map(x=>`<div class="pr"><span>${esc(x.label)}<small>${esc(x.detail)}</small></span><b>${peso(x.cost)}</b></div>`).join('')}</details>`;
     result.categories.forEach((c,ci)=>{ const el=$('ct-'+ci); if(el) el.textContent=peso(c.total); });
   }
   function setQty(k, v){
